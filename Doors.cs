@@ -84,14 +84,14 @@ namespace AstraLethal
             return points;
         }
 
-        /// <summary>The door points out on the moon (the entrances TO the building), for a log.</summary>
-        public static List<Vector3> OutsidePoints()
+        /// <summary>The door points out on the moon and their ids (0: the main entrance, else a fire exit), for a log.</summary>
+        public static List<(Vector3 at, int id)> OutsideDoors()
         {
-            var points = new List<Vector3>();
+            var doors = new List<(Vector3, int)>();
             foreach (var a in Lethal.All(EntranceTeleport))
                 if (a is Component door && door != null && IsEntranceToBuilding.Get(door) && EntrancePoint.Get(door) is Transform t && t != null)
-                    points.Add(t.position);
-            return points;
+                    doors.Add((t.position, EntranceId.Get(door, -1)));
+            return doors;
         }
 
         static Transform Pair(Object[] all, Component door)

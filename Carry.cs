@@ -536,10 +536,54 @@ namespace AstraLethal
             }
             string doorYs = string.Join(", ", doors.ConvertAll(d => $"{(d.inside ? "in" : "out")} y {d.at.y:0}"));
             PluginLog.Info($"nav survey on {moon}: {UnityEngine.AI.NavMesh.GetSettingsCount()} agent type(s); mesh {n} vertices, y {low:0} to {high:0}; sampled by the nearest door: {inside} inside, {outside} outside; doors: {doorYs}");
+            // The facility and the moon are two meshes far apart, joined only by the doors' teleport: a job
+            // goes by legs (to a door point, through, on from the other point), so only each side's own ways
+            // matter. Out on the moon, for every door: where its point lands on the mesh, and the way between
+            // it and the ship both ways (a part way says where it stops: an island of mesh).
             var ship = ShipSpot(0);
-            int i = 0;
-            foreach (var door in Doors.OutsidePoints())
-                PluginLog.Info($"nav survey on {moon}: ship → door {i++} ({Vector3.Distance(ship, door):0} m): {NavPath.Explain(ship, door, Way)}");
+            PluginLog.Info($"nav survey on {moon}: the ship's spot {Fmt(ship)} lands {Landing(ship, out var shipOn)}");
+            foreach (var (door, id) in Doors.OutsideDoors())
+            {
+                string name = id == 0 ? "main entrance" : "fire exit " + id;
+                string below = Physics.Raycast(door + Vector3.up * 0.5f, Vector3.down, out var floor, 20f, ~0, QueryTriggerInteraction.Ignore)
+                    ? $"the floor under it {door.y - floor.point.y:0.0} m down ('{floor.collider.name}', layer {floor.collider.gameObject.layer}) lands {Landing(floor.point, out _)}"
+                    : "no floor under it within 20 m";
+                PluginLog.Info($"nav survey on {moon}: {name} at {Fmt(door)}, {Vector3.Distance(ship, door):0} m from the ship: its point lands {Landing(door, out var doorOn)}; {below}");
+                PluginLog.Info($"nav survey on {moon}: {name} → ship: {Between(doorOn, shipOn)}; ship → {name}: {Between(shipOn, doorOn)}");
+            }
+        }
+
+        static string Fmt(Vector3 p) => $"({p.x:0.0}, {p.y:0.0}, {p.z:0.0})";
+
+        /// <summary>Where <paramref name="p"/> lands on the mesh (within Way's snap, else the nearest within 10 m), for a log.</summary>
+        static string Landing(Vector3 p, out Vector3? on)
+        {
+            on = null;
+            var filter = new UnityEngine.AI.NavMeshQueryFilter { agentTypeID = UnityEngine.AI.NavMesh.GetSettingsByIndex(0).agentTypeID, areaMask = UnityEngine.AI.NavMesh.AllAreas };
+            if (UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 10f, filter))
+            {
+                on = hit.position;
+                float d = Vector3.Distance(p, hit.position);
+                return $"{(d <= Way.Snap ? "on" : "OFF (beyond the snap)")} {Fmt(hit.position)}, {d:0.0} m, dy {hit.position.y - p.y:0.0}";
+            }
+            return "nowhere: no mesh within 10 m";
+        }
+
+        /// <summary>The mesh's way from one landing to another, for a log: whole, or where a part way stops.</summary>
+        static string Between(Vector3? from, Vector3? to)
+        {
+            if (from == null || to == null) return "no landing";
+            var filter = new UnityEngine.AI.NavMeshQueryFilter { agentTypeID = UnityEngine.AI.NavMesh.GetSettingsByIndex(0).agentTypeID, areaMask = UnityEngine.AI.NavMesh.AllAreas };
+            var path = new UnityEngine.AI.NavMeshPath();
+            if (!UnityEngine.AI.NavMesh.CalculatePath(from.Value, to.Value, filter, path)) return "no path";
+            var c = path.corners;
+            if (c.Length == 0) return path.status + ", no corners";
+            var end = c[c.Length - 1];
+            float len = 0;
+            for (int k = 1; k < c.Length; k++) len += Vector3.Distance(c[k - 1], c[k]);
+            return path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete
+                ? $"whole, {len:0} m, {c.Length} corners"
+                : $"{path.status}: stops at {Fmt(end)} after {len:0} m, {Vector3.Distance(end, to.Value):0} m short, {Vector3.Distance(end, from.Value):0} m from its start";
         }
 
         static string surveyed;
