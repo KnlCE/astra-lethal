@@ -32,6 +32,7 @@ namespace AstraLethal
 
         readonly GameLink link;
         readonly Orders orders;
+        readonly Carry carry;
         readonly ManualLogSource log;
 
         State state = State.Out;
@@ -45,10 +46,11 @@ namespace AstraLethal
         int quotaSeen = -1;
         bool quotaMetSeen;
 
-        public LethalLink(GameIntegration astra, Orders orders, ManualLogSource log)
+        public LethalLink(GameIntegration astra, Orders orders, Carry carry, ManualLogSource log)
         {
             link = astra.Link;
             this.orders = orders;
+            this.carry = carry;
             this.log = log;
             link.Tool("move", a => Her(() => Move(a.Str("to"))))
                 .Tool("get_status", _ => InGame(Status))
@@ -59,9 +61,16 @@ namespace AstraLethal
                 .Tool("teleport_me", _ => Game(TeleportMe))
                 .Tool("facility", a => Game(() => FacilityAct(a.Str("action"), a.Str("range"))))
                 .Tool("buy", a => Game(() => Buy(a.Str("item"), a.Num("count"))))
+                .Tool("carry_to_ship", a => Game(() => Drawn(() => CarryToShip(a.Str("what")))))
                 .Tool("stop_work", _ => StopWork("asked"))
                 .OnFrame(Step);
             link.StopWork += why => StopWork(why);
+            // How her carrying ended, when you did not stop it yourself (link-v1.md §5 "work_ended").
+            carry.Ended += (why, progress) =>
+            {
+                log.LogInfo($"Astra Link for Lethal Company: carrying ended ({why}, {progress} in the ship)");
+                link.Event("work_ended", new LinkData().Set("reason", why).Set("progress", progress));
+            };
             orders.Allowed = () => link.Live && link.Grants.HasTool("move");
             link.GrantsChanged += g =>
             {
@@ -91,6 +100,10 @@ namespace AstraLethal
             if (!AstraSdk.Drawn) return LinkResult.Refuse(LinkRefusal.NotHolding);
             return act();
         }
+
+        /// <summary>Only while she is drawn: her brain, which walks her, runs only then.</summary>
+        static LinkResult Drawn(System.Func<LinkResult> act) =>
+            AstraSdk.Drawn ? act() : LinkResult.Refuse(LinkRefusal.NotHolding);
 
         /// <summary>A tool that reads the game: only while you are in a game (dead or alive: a dead
         /// employee still watches the round).</summary>
@@ -128,6 +141,8 @@ namespace AstraLethal
             var player = LethalPlayer.Locate();
             if (player == null) return LinkResult.Refuse(LinkRefusal.Busy);
             var d = new LinkData().Set("doing", to);
+            // Told where to be, she leaves what she carries (you asked: no work_ended).
+            carry.Abort("stopped", tell: false);
             switch (to)
             {
                 case "follow":
@@ -144,12 +159,42 @@ namespace AstraLethal
             return LinkResult.Done(d);
         }
 
-        /// <summary>End all of her work for you, said back as what she was doing. Nothing she does in
-        /// this game is work yet (carrying comes with the next stage): it says "nothing".</summary>
+        /// <summary>End all of her work for you, said back as what she was doing. Asked (the stops tool):
+        /// its result says it. Any other reason (a lost permission, the session's end): work_ended says it.</summary>
         LinkResult StopWork(string why)
         {
-            if (why != "asked") log.LogInfo($"Astra Link for Lethal Company: her work stopped ({why})");
-            return LinkResult.Done(new LinkData().Set("stopped", true).Set("was", "nothing"));
+            string was = carry.Active ? "carrying" : "nothing";
+            if (carry.Active)
+            {
+                carry.Abort("stopped", tell: why != "asked");
+                log.LogInfo($"Astra Link for Lethal Company: her work stopped ({why})");
+            }
+            return LinkResult.Done(new LinkData().Set("stopped", true).Set("was", was));
+        }
+
+        /// <summary><c>carry_to_ship</c>: the piece you hold, the nearest one, or every piece near you,
+        /// one at a time into the ship.</summary>
+        LinkResult CarryToShip(string what)
+        {
+            Carry.What w;
+            switch (what)
+            {
+                case "from_me": w = Carry.What.FromYou; break;
+                case "nearest": w = Carry.What.Nearest; break;
+                case "all_near": w = Carry.What.AllNear; break;
+                default: return LinkResult.Refuse(LinkRefusal.BadArgs);
+            }
+            orders.Follow();
+            switch (carry.Start(w, orders.HerPosition, out int count, out int value))
+            {
+                case Carry.Refusal.None:
+                    PluginLog.Info($"Astra Link for Lethal Company: carrying {count} piece(s) worth {value} to the ship ({what})");
+                    return LinkResult.Done(new LinkData().Set("count", count).Set("value", value));
+                case Carry.Refusal.Busy: return LinkResult.Refuse(LinkRefusal.Busy);
+                case Carry.Refusal.NotLanded: return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+                case Carry.Refusal.NothingThere: return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+                default: return LinkResult.Refuse(LinkRefusal.Failed);
+            }
         }
 
         // ---- reading the game ---------------------------------------------------------------------------
@@ -326,6 +371,7 @@ namespace AstraLethal
             bool dead = game && LethalPlayer.Dead;
             link.Alone(game && LethalWorld.Alone);
             Ship.Step();
+            carry.Watch(link.Live && link.Acts);
 
             if (!game)
             {
@@ -435,7 +481,7 @@ namespace AstraLethal
                 if (Scrap.InShipToSell(p)) shipScrap += p.Value;
             var body = LethalPlayer.Body;
             int danger = body != null && !LethalPlayer.Dead ? Threats.Near(body.position, LethalPlayer.Inside).Count : 0;
-            const string job = "idle";
+            string job = carry.Active ? "carrying" : "idle";
             string key = $"{phase}|{hoursLeft}|{quotaLeft}|{daysLeft}|{shipScrap}|{place}|{danger}|{job}";
             if (key == lastContext) return;
             var d = new LinkData()

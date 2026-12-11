@@ -3,13 +3,16 @@
 # Run it after every game update: a renamed member does not crash the plugin, it quietly reads as its
 # default (the plugin also names every miss once in BepInEx/LogOutput.log).
 #
-# Last run: 2026-12-11, Steam build 22825947: 106/106 PASS.
+# Last run: 2026-12-11, Steam build 22825947: 119/119 PASS.
 #
 # Not covered by the tool (it checks fields, properties and parameterless methods only), so check
 # them by hand after an update (ILSpy):
 #   InteractTrigger.Interact(Transform)
 #   ManualCameraRenderer.SwitchRadarTargetAndSync(Int32)
 #   Terminal.SyncGroupCreditsClientRpc(Int32, Int32)
+#   GrabbableObject.EnablePhysics(Boolean), EnableItemMeshes(Boolean), GetItemFloorPosition(Vector3)
+#   PlayerControllerB.SetItemInElevator(Boolean, Boolean, GrabbableObject)
+#   PlayerControllerB.DiscardHeldObject(Boolean, NetworkObject, Vector3, Boolean)
 #
 # Type                      Member                              Kind      ExpectedType
 EnemyAI                     -                                   type      -
@@ -118,3 +121,16 @@ Terminal                    orderedItemsFromTerminal            instance  object
 Terminal                    numberOfItemsInDropship             instance  Int32
 Terminal                    vehicleInDropship                   instance  Boolean
 Item                        creditsWorth                        instance  Int32
+EntranceTeleport            -                                   type      -
+LungProp                    -                                   type      -
+EntranceTeleport            isEntranceToBuilding                instance  Boolean
+EntranceTeleport            entrancePoint                       instance  Transform
+EntranceTeleport            entranceId                          instance  Int32
+GrabbableObject             parentObject                        instance  Transform
+GrabbableObject             hasHitGround                        instance  Boolean
+GrabbableObject             grabbableToEnemies                  instance  Boolean
+GrabbableObject             fallTime                            instance  Single
+GrabbableObject             startFallingPosition                instance  Vector3
+GrabbableObject             targetFloorPosition                 instance  Vector3
+GrabbableObject             floorYRot                           instance  Int32
+StartOfRound                propsContainer                      instance  Transform

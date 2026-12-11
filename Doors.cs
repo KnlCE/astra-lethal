@@ -1,0 +1,69 @@
+using Astra.Sdk;
+using UnityEngine;
+
+namespace AstraLethal
+{
+    /// <summary>
+    /// The facility's doors: the facility is a building far under the moon's ground, and every
+    /// <c>EntranceTeleport</c> (the main entrance, the fire exits) is a pair, one outside and one inside,
+    /// with the same <c>entranceId</c> (<c>EntranceTeleport.FindExitPoint</c>). Its <c>entrancePoint</c> is
+    /// the spot in front of it where a player comes out: she walks to this side's spot and comes out at
+    /// the other side's, as a player does through the door.
+    /// </summary>
+    static class Doors
+    {
+        static readonly GameType EntranceTeleport = GameType.Find("EntranceTeleport");
+        static readonly Member<bool> IsEntranceToBuilding = EntranceTeleport.Member<bool>("isEntranceToBuilding");
+        static readonly Member<Transform> EntrancePoint = EntranceTeleport.Member<Transform>("entrancePoint");
+        static readonly Member<int> EntranceId = EntranceTeleport.Member<int>("entranceId");
+
+        public struct Way
+        {
+            /// <summary>The spot in front of the door on this side.</summary>
+            public Vector3 Door;
+            /// <summary>Where she comes out on the other side.</summary>
+            public Vector3 Beyond;
+        }
+
+        public static void Probe() => _ = IsEntranceToBuilding.Exists && EntrancePoint.Exists && EntranceId.Exists;
+
+        /// <summary>
+        /// The door from <paramref name="from"/> on this side (<paramref name="inside"/> the facility or out
+        /// on the moon) that makes the shortest way to <paramref name="goal"/> on the other side, by straight
+        /// lines: a fire exit may come out far from the ship.
+        /// </summary>
+        public static bool Best(Vector3 from, bool inside, Vector3 goal, out Way way)
+        {
+            way = default;
+            var all = Lethal.All(EntranceTeleport);
+            float best = float.MaxValue;
+            foreach (var a in all)
+            {
+                if (!(a is Component door) || door == null) continue;
+                // Inside, the doors are the facility's own (not entrances TO the building).
+                if (IsEntranceToBuilding.Get(door) == inside) continue;
+                var here = EntrancePoint.Get(door);
+                if (here == null) continue;
+                var there = Pair(all, door);
+                if (there == null) continue;
+                float d = Vector3.Distance(from, here.position) + Vector3.Distance(there.position, goal);
+                if (d >= best) continue;
+                best = d;
+                way = new Way { Door = here.position, Beyond = there.position };
+            }
+            return best < float.MaxValue;
+        }
+
+        static Transform Pair(Object[] all, Component door)
+        {
+            bool side = IsEntranceToBuilding.Get(door);
+            int id = EntranceId.Get(door, -1);
+            foreach (var o in all)
+            {
+                if (!(o is Component other) || other == null || other == door) continue;
+                if (IsEntranceToBuilding.Get(other) != side && EntranceId.Get(other, -2) == id) return EntrancePoint.Get(other);
+            }
+            return null;
+        }
+    }
+}

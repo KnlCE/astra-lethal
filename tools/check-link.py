@@ -186,6 +186,11 @@ store_src = open(os.path.join(ROOT, "Store.cs"), encoding="utf-8").read()
 pairs = [w for _, w in re.findall(r'\("([a-z]+)", "([a-z_]+)"\)', store_src)]
 check(pairs == goods, "Store.Goods names exactly Store.Words, in order")
 
+carry_src = open(os.path.join(ROOT, "Carry.cs"), encoding="utf-8").read()
+ended = load_json(os.path.join(ROOT, "astra", "events", "work_ended.json"))["properties"]["reason"]["enum"]
+said = set(re.findall(r'(?:Abort|End)\("([a-z_]+)"', carry_src))
+check(bool(said) and said <= set(ended), f"every reason Carry.cs ends with is in work_ended's enum ({sorted(said)})")
+
 # link-v1.md §5 "Actions in the game": a GI with a game tool declares a low stops tool.
 tools_decl = link.get("tools", [])
 if any(t.get("danger") == "game" for t in tools_decl):

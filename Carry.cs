@@ -1,0 +1,361 @@
+using System.Collections.Generic;
+using System.Globalization;
+using Astra.Repo.Shared;
+using Astra.Sdk;
+using BepInEx.Configuration;
+using UnityEngine;
+
+namespace AstraLethal
+{
+    /// <summary>
+    /// She carries scrap to the ship for you, one piece at a time, at a walk that a heavy piece slows:
+    /// to the piece, out of the facility through its door, up into the ship, and puts it down there, where
+    /// it counts as if you had brought it (<see cref="Haul"/>). What she carries is the game's real item
+    /// (hidden on an anchor at her hand) and, in her hand, its look (<see cref="Look"/>).
+    /// <para>
+    /// She drops it where she is, and the job ends, when a dangerous creature comes within
+    /// <see cref="ThreatReach"/> of her (the owner's rule, 2026-12-11: she cannot be hurt, the item can be
+    /// lost), when the ship starts to leave (it is lost, as yours would be; in the ship's room she puts it
+    /// down there), when you die, when someone else joins, when her acting in the game is switched off,
+    /// when she is not drawn, and when you tell her to stop.
+    /// </para>
+    /// </summary>
+    sealed class Carry
+    {
+        public enum What { FromYou, Nearest, AllNear }
+
+        /// <summary>A dangerous creature this close to her: she drops it and goes back to you, metres.</summary>
+        public const float ThreatReach = 8f;
+        /// <summary>Her walk with nothing heavy, metres a second (yours is about 4.6).</summary>
+        const float Pace = 4f;
+        /// <summary>Not drawn for this long: the job ends, seconds.</summary>
+        const float UndrawnFor = 1.5f;
+        /// <summary>One piece takes at most this long, seconds: more is a way she cannot walk.</summary>
+        const float PieceFor = 180f;
+        public const string Bone = "rightHand";
+
+        enum Leg { ToPiece, ToDoor, ToShip }
+
+        readonly GameIntegration astra;
+        readonly ConfigEntry<string> grip, gripTurn;
+        readonly List<Component> queue = new List<Component>();
+        readonly List<Vector3> corners = new List<Vector3>();
+        readonly Walker walker = new Walker();
+        readonly List<Mesh> baked = new List<Mesh>();
+
+        Component piece;
+        bool holding;
+        Leg leg;
+        Vector3 goal;
+        Vector3 walkingTo;
+        bool walking;
+        Doors.Way door;
+        bool herInside;
+        Vector3 herAt;
+        float pieceSince, drawnAt;
+        int carried, carriedValue;
+        Transform anchor;
+        HeldItem look;
+
+        /// <summary>The job ended: why (the spec's <c>work_ended</c> reason) and how many pieces she put in the ship.</summary>
+        public event System.Action<string, int> Ended;
+
+        public Carry(GameIntegration astra, ConfigFile config)
+        {
+            this.astra = astra;
+            grip = config.Bind("Hand", "Grip", "0,0.05,0.05",
+                "Where what she carries sits, in metres in her right hand bone's frame (x,y,z; at rest +X is her left, +Y up, +Z her facing).");
+            gripTurn = config.Bind("Hand", "GripTurn", "0,0,0",
+                "How what she carries is turned in her right hand bone's frame, in degrees (x,y,z Euler angles, Unity's order).");
+            astra.UseBones(Bone);
+        }
+
+        public bool Active => piece != null;
+
+        /// <summary>Pieces in the ship so far, and what they are worth.</summary>
+        public int Carried => carried;
+        public int CarriedValue => carriedValue;
+
+        // ---- starting ---------------------------------------------------------------------------------
+
+        public enum Refusal { None, Busy, NothingThere, NotLanded, Broken }
+
+        /// <summary>Start the job; the pieces she will carry, and what they are worth.</summary>
+        public Refusal Start(What what, Vector3 herPosition, out int count, out int value)
+        {
+            count = 0;
+            value = 0;
+            if (Active) return Refusal.Busy;
+            if (!Haul.Works) return Refusal.Broken;
+            if (LethalWorld.Now != LethalWorld.Phase.Landed || LethalWorld.AtCompany) return Refusal.NotLanded;
+            var you = LethalPlayer.Body;
+            if (you == null) return Refusal.NothingThere;
+            queue.Clear();
+            if (what == What.FromYou)
+            {
+                var item = Haul.YouDrop();
+                if (item == null) return Refusal.NothingThere;
+                queue.Add(item);
+            }
+            else
+            {
+                bool inside = LethalPlayer.Inside;
+                var found = new List<Scrap.Piece>();
+                foreach (var p in Scrap.All)
+                    if (Scrap.Lying(p) && Scrap.Near(p, you.position, inside) && !OnlyFromYourHands(p.Body)) found.Add(p);
+                found.Sort((a, b) => (a.Position - you.position).sqrMagnitude.CompareTo((b.Position - you.position).sqrMagnitude));
+                if (what == What.Nearest && found.Count > 1) found.RemoveRange(1, found.Count - 1);
+                foreach (var p in found) queue.Add(p.Body);
+                if (queue.Count == 0) return Refusal.NothingThere;
+            }
+            foreach (var c in queue) value += Scrap.ValueOf(c);
+            count = queue.Count;
+            carried = carriedValue = 0;
+            herAt = herPosition;
+            herInside = LethalPlayer.Inside;
+            drawnAt = Time.time;
+            Next();
+            return Refusal.None;
+        }
+
+        /// <summary>The apparatus and a beehive she takes only from your hands: picked up off the floor,
+        /// the game's own events of them (the facility's lights going out, the bees) would be skipped.</summary>
+        static bool OnlyFromYourHands(Component item)
+        {
+            if (item == null) return true;
+            if (item.GetType().Name == "LungProp") return true;
+            return Scrap.NameOf(item) == "hive";
+        }
+
+        /// <summary>On to the next piece of the queue still lying free, or the job is done.</summary>
+        void Next()
+        {
+            piece = null;
+            holding = false;
+            while (queue.Count > 0)
+            {
+                int best = 0;
+                float bestD = float.MaxValue;
+                for (int i = 0; i < queue.Count; i++)
+                {
+                    var c = queue[i];
+                    if (c == null) continue;
+                    float d = (c.transform.position - herAt).sqrMagnitude;
+                    if (d < bestD) { bestD = d; best = i; }
+                }
+                var next = queue[best];
+                queue.RemoveAt(best);
+                if (next == null || Haul.Held(next) || Haul.InShip(next)) continue;
+                piece = next;
+                leg = Leg.ToPiece;
+                walking = false;
+                pieceSince = Time.time;
+                return;
+            }
+            End("done");
+        }
+
+        // ---- every frame she is drawn (her brain) -------------------------------------------------------
+
+        /// <summary>One frame of the job; true while it moves her.</summary>
+        public bool Step(FrameContext f)
+        {
+            if (!Active) return false;
+            drawnAt = Time.time;
+            var her = f.Her;
+            if (!her.Placed) return true;
+            herAt = her.Position;
+            // A heavy piece slows her as it slows you (the game's weight: 1 is nothing, 1.5 is 52 lb).
+            float speed = holding ? Pace / Mathf.Max(1f, Scrap.WeightOf(piece)) : Pace;
+            switch (leg)
+            {
+                case Leg.ToPiece:
+                    if (Walk(f, piece.transform.position, Pace)) PickUp();
+                    break;
+                case Leg.ToDoor:
+                    if (Walk(f, door.Door, speed))
+                    {
+                        her.Position = door.Beyond;
+                        herAt = door.Beyond;
+                        herInside = !herInside;
+                        ToShip();
+                    }
+                    break;
+                case Leg.ToShip:
+                    if (Walk(f, goal, speed))
+                    {
+                        Haul.PutInShip(piece, goal);
+                        carried++;
+                        carriedValue += Scrap.ValueOf(piece);
+                        PluginLog.Info($"Astra put '{piece.name}' in the ship ({carried} so far)");
+                        LetGo();
+                        Next();
+                    }
+                    break;
+            }
+            if (holding) Hold(f);
+            f.Params.Set("carrying", holding);
+            return true;
+        }
+
+        void PickUp()
+        {
+            if (anchor == null)
+            {
+                var go = new GameObject("Astra's carry anchor");
+                Object.DontDestroyOnLoad(go);
+                anchor = go.transform;
+            }
+            anchor.position = herAt + Vector3.up;
+            var item = Look.Of(piece, baked);
+            if (item != null) look = astra.HoldItem(item, Bone, Vector(grip.Value, Vector3.zero), Quaternion.Euler(Vector(gripTurn.Value, Vector3.zero)));
+            Haul.PickUp(piece, anchor);
+            holding = true;
+            ToShip();
+        }
+
+        /// <summary>To the ship: through the facility's best door first, when she is in it.</summary>
+        void ToShip()
+        {
+            goal = ShipSpot(carried);
+            walking = false;
+            if (herInside && Doors.Best(herAt, true, goal, out door)) leg = Leg.ToDoor;
+            else leg = Leg.ToShip;
+        }
+
+        /// <summary>Where in the ship's room the <paramref name="n"/>th piece goes: a small grid about the
+        /// room's middle, on its floor, so the pieces do not pile on one spot.</summary>
+        static Vector3 ShipSpot(int n)
+        {
+            var room = LethalWorld.ShipRoom;
+            Vector3 c = room != null ? room.bounds.center : (LethalWorld.ShipFloor != null ? LethalWorld.ShipFloor.position : Vector3.zero);
+            c += new Vector3((n % 4 - 1.5f) * 0.6f, 0, ((n / 4) % 3 - 1) * 0.6f);
+            if (Physics.Raycast(c + Vector3.up, Vector3.down, out var hit, 6f, ~0, QueryTriggerInteraction.Ignore)) c = hit.point;
+            return c;
+        }
+
+        /// <summary>The real item at her hand (it is hidden; what is seen there is its look).</summary>
+        void Hold(FrameContext f)
+        {
+            if (anchor == null) return;
+            if (astra.TryBone(Bone, out var pos, out var rot))
+            {
+                anchor.position = pos;
+                anchor.rotation = rot;
+            }
+            else
+            {
+                anchor.position = f.Her.Position + Vector3.up + f.Her.Facing * 0.3f;
+                anchor.rotation = Quaternion.LookRotation(f.Her.Facing.sqrMagnitude > 0.01f ? f.Her.Facing : Vector3.forward);
+            }
+            if (look != null)
+            {
+                look.GripPosition = Vector(grip.Value, look.GripPosition);
+                look.GripRotation = Quaternion.Euler(Vector(gripTurn.Value, look.GripRotation.eulerAngles));
+            }
+        }
+
+        /// <summary>One frame along the way to <paramref name="to"/> (the moon's or the facility's
+        /// NavMesh, <see cref="NavPath"/>); true when she is there. Where the mesh has no way (the ship's
+        /// floor may be off it), the straight line.</summary>
+        bool Walk(FrameContext f, Vector3 to, float speed)
+        {
+            var her = f.Her;
+            if (!walking || (walkingTo - to).sqrMagnitude > 1f)
+            {
+                if (!NavPath.Find(her.Position, to, corners, NavPath.Options.Default))
+                {
+                    PluginLog.WarnOnce("no way " + LethalWorld.Moon, $"no NavMesh way on {LethalWorld.Moon}: she walks a straight line");
+                    corners.Clear();
+                    corners.Add(her.Position);
+                    corners.Add(to);
+                }
+                walker.Set(corners);
+                walkingTo = to;
+                walking = true;
+            }
+            if (!walker.Step(f, speed)) return false;
+            walking = false;
+            return true;
+        }
+
+        // ---- every frame (Link) ---------------------------------------------------------------------------
+
+        /// <summary>The rules that end the job, checked every frame whether she is drawn or not.</summary>
+        public void Watch(bool acts)
+        {
+            if (!Active) return;
+            if (piece == null) { End("failed"); return; }
+            if (LethalWorld.Now != LethalWorld.Phase.Landed)
+            {
+                // The ship leaves: what is in its room stays, the rest is lost (yours too).
+                var room = LethalWorld.ShipRoom;
+                if (holding && room != null && room.bounds.Contains(herAt)) PutDownInShip();
+                Abort("failed");
+                return;
+            }
+            if (!LethalWorld.InGame || LethalPlayer.Dead || !LethalWorld.Alone || !acts) { Abort("stopped"); return; }
+            if (Time.time - drawnAt > UndrawnFor) { Abort("stopped"); return; }
+            if (Time.time - pieceSince > PieceFor) { Abort("too_far"); return; }
+            if (holding && Threats.Near(herAt, herInside, ThreatReach).Count > 0)
+            {
+                PluginLog.Info("Astra dropped what she carried: a creature came close");
+                Abort("failed");
+            }
+        }
+
+        void PutDownInShip()
+        {
+            Haul.PutInShip(piece, herAt);
+            carried++;
+            carriedValue += Scrap.ValueOf(piece);
+            LetGo();
+        }
+
+        /// <summary>Stop now: she drops what she holds where she is. <paramref name="tell"/>: say it with
+        /// <see cref="Ended"/> (not when you asked: the stops tool's result says it).</summary>
+        public void Abort(string why, bool tell = true)
+        {
+            if (!Active) return;
+            if (holding && piece != null) Haul.Drop(piece, herAt, herInside);
+            LetGo();
+            End(why, tell);
+        }
+
+        void LetGo()
+        {
+            holding = false;
+            if (look != null)
+            {
+                var go = look.Item;
+                look.Release();
+                look = null;
+                if (go != null) Object.Destroy(go);
+            }
+            foreach (var m in baked)
+                if (m != null) Object.Destroy(m);
+            baked.Clear();
+        }
+
+        void End(string why, bool tell = true)
+        {
+            piece = null;
+            queue.Clear();
+            walking = false;
+            walker.Clear();
+            if (tell) Ended?.Invoke(why, carried);
+        }
+
+        /// <summary>"x,y,z" in the invariant culture, else <paramref name="otherwise"/>.</summary>
+        static Vector3 Vector(string text, Vector3 otherwise)
+        {
+            var parts = (text ?? "").Split(',');
+            if (parts.Length != 3) return otherwise;
+            var v = new float[3];
+            for (int i = 0; i < 3; i++)
+                if (!float.TryParse(parts[i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]) || float.IsNaN(v[i]) || float.IsInfinity(v[i]))
+                    return otherwise;
+            return new Vector3(v[0], v[1], v[2]);
+        }
+    }
+}

@@ -93,6 +93,14 @@ result = "astra/tools/buy.result.json"
 danger = "game"
 
 [[integration.link.tools]]
+name = "carry_to_ship"
+description = "Carry scrap into the ship, where it counts: what the player holds, the nearest piece, or every piece near them"
+params = "astra/tools/carry_to_ship.json"
+result = "astra/tools/carry_to_ship.result.json"
+danger = "game"
+companion = true
+
+[[integration.link.tools]]
 name = "stop_work"
 description = "Stop whatever you are doing for the player and come back"
 params = "astra/tools/stop_work.json"
@@ -100,6 +108,11 @@ result = "astra/tools/stop_work.result.json"
 danger = "low"
 stops = true
 companion = true
+
+[[integration.link.events]]
+name = "work_ended"
+data = "astra/events/work_ended.json"
+speaks = true
 
 [[integration.link.events]]
 name = "session_started"

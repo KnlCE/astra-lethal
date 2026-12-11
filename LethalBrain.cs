@@ -17,13 +17,19 @@ namespace AstraLethal
         const float WalkSpeed = 3f;
 
         readonly Orders orders;
+        readonly Carry carry;
 
-        public LethalBrain(Orders orders) => this.orders = orders;
+        public LethalBrain(Orders orders, Carry carry)
+        {
+            this.orders = orders;
+            this.carry = carry;
+        }
 
         public void Step(FrameContext f)
         {
             orders.Check(LethalPlayer.Local);
-            Decide(f);
+            // Carrying for you is all she does while she does it.
+            if (!carry.Step(f)) Decide(f);
             orders.HerPlaced = f.Her.Placed;
             orders.HerPosition = f.Her.Position;
         }

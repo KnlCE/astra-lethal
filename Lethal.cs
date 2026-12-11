@@ -76,6 +76,27 @@ namespace AstraLethal
             return m;
         }
 
+        /// <summary>The instance method of this name with <paramref name="arity"/> parameters, public or
+        /// not, or null (recorded in <see cref="MissingMethods"/>): for a method whose parameter types are
+        /// the game's or its network library's own.</summary>
+        public static MethodInfo MethodNamed(GameType type, string name, int arity)
+        {
+            MethodInfo found = null;
+            try
+            {
+                var t = type.ClrType;
+                if (t != null)
+                    foreach (var m in t.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                        if (m.Name == name && m.GetParameters().Length == arity) { found = m; break; }
+            }
+            catch
+            {
+                found = null;
+            }
+            if (found == null) Missed("method " + (type.ClrType?.Name ?? "<missing type>") + "." + name + "/" + arity);
+            return found;
+        }
+
         /// <summary>An instance field, public or not, to WRITE (a read goes through
         /// <see cref="GameType.Member{T}"/>), or null (recorded in <see cref="MissingMethods"/>).</summary>
         public static FieldInfo Field(GameType type, string name)
@@ -170,6 +191,8 @@ namespace AstraLethal
             Ship.Probe();
             Facility.Probe();
             Store.Probe();
+            Doors.Probe();
+            Haul.Probe();
         }
     }
 }

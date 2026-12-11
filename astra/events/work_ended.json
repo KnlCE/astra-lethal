@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reason"
+  ],
+  "properties": {
+    "reason": {
+      "type": "string",
+      "enum": [
+        "done",
+        "too_far",
+        "stopped",
+        "failed"
+      ],
+      "description": "done: all of it is in the ship; failed: she dropped what she carried (a creature came close, or the ship began to leave); stopped: the player died, someone joined, or her acting was switched off; too_far: she could not get it there"
+    },
+    "progress": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99999,
+      "description": "Pieces she put in the ship"
+    }
+  }
+}

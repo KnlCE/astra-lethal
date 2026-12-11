@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "what"
+  ],
+  "properties": {
+    "what": {
+      "type": "string",
+      "enum": [
+        "from_me",
+        "nearest",
+        "all_near"
+      ],
+      "description": "from_me: what the player holds (they drop it, she picks it up); nearest: the piece of scrap nearest the player; all_near: every piece within 30 m of the player, one at a time"
+    }
+  }
+}

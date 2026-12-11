@@ -47,8 +47,9 @@ namespace AstraLethal
             // figure in a pitch-black corridor (the user's live check, 2026-10-07). Half of it.
             astra.UseLook(floor: 0.10f);
             var orders = new Orders();
-            astra.UseBrain(new LethalBrain(orders));
-            lethalLink = new LethalLink(astra, orders, Logger);
+            var carry = new Carry(astra, Config);
+            astra.UseBrain(new LethalBrain(orders, carry));
+            lethalLink = new LethalLink(astra, orders, carry, Logger);
             astra.OnFrame(f =>
             {
                 var round = StartOfRoundType.Static<object>("Instance");

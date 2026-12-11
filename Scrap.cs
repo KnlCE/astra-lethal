@@ -100,6 +100,23 @@ namespace AstraLethal
         /// <summary>The weight in pounds the game shows for this piece (weight 1 = 0 lb).</summary>
         public static int Pounds(in Piece p) => Mathf.Max(0, Mathf.RoundToInt((p.Weight - 1f) * 105f));
 
+        /// <summary>An item's scrap value now (0 when it is worth nothing).</summary>
+        public static int ValueOf(Component item) => item != null ? Mathf.Max(0, ScrapValue.Get(item)) : 0;
+
+        /// <summary>An item's weight as the game counts it (1: nothing).</summary>
+        public static float WeightOf(Component item) =>
+            item != null && ItemProperties.Get(item) is object props ? Weight.Get(props, 1f) : 1f;
+
+        /// <summary>An item's name, letters only, lower case ("hive", "goldbar").</summary>
+        public static string NameOf(Component item)
+        {
+            var name = item != null && ItemProperties.Get(item) is object props ? ItemName.Get(props) ?? "" : "";
+            var sb = new System.Text.StringBuilder(name.Length);
+            foreach (char ch in name)
+                if (char.IsLetter(ch)) sb.Append(char.ToLowerInvariant(ch));
+            return sb.ToString();
+        }
+
         public static void Probe() => _ = All;
     }
 }
