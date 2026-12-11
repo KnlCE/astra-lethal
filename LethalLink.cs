@@ -62,6 +62,7 @@ namespace AstraLethal
                 .Tool("facility", a => Game(() => FacilityAct(a.Str("action"), a.Str("range"))))
                 .Tool("buy", a => Game(() => Buy(a.Str("item"), a.Num("count"))))
                 .Tool("carry_to_ship", a => Game(() => Drawn(() => CarryToShip(a.Str("what")))))
+                .Tool("sell", a => Game(() => Drawn(() => Sell(a.Str("what")))))
                 .Tool("stop_work", _ => StopWork("asked"))
                 .OnFrame(Step);
             link.StopWork += why => StopWork(why);
@@ -163,7 +164,7 @@ namespace AstraLethal
         /// its result says it. Any other reason (a lost permission, the session's end): work_ended says it.</summary>
         LinkResult StopWork(string why)
         {
-            string was = carry.Active ? "carrying" : "nothing";
+            string was = Job(carry) is var j && j != "idle" ? j : "nothing";
             if (carry.Active)
             {
                 carry.Abort("stopped", tell: why != "asked");
@@ -196,6 +197,42 @@ namespace AstraLethal
                 default: return LinkResult.Refuse(LinkRefusal.Failed);
             }
         }
+
+        /// <summary><c>sell</c>: at the Company, she puts the ship's scrap on its counter, one piece at a
+        /// time: what <c>quota_plan</c> chooses, or all of it.</summary>
+        LinkResult Sell(string what)
+        {
+            List<Scrap.Piece> pieces;
+            switch (what)
+            {
+                case "quota_plan":
+                    var plan = Quota.Make();
+                    pieces = plan.Met ? new List<Scrap.Piece>() : plan.Pieces;
+                    break;
+                case "all":
+                    pieces = new List<Scrap.Piece>();
+                    foreach (var p in Scrap.All)
+                        if (Scrap.InShipToSell(p)) pieces.Add(p);
+                    break;
+                default: return LinkResult.Refuse(LinkRefusal.BadArgs);
+            }
+            orders.Follow();
+            switch (carry.Sell(pieces, orders.HerPosition, out int count, out int value))
+            {
+                case Carry.Refusal.None:
+                    PluginLog.Info($"Astra Link for Lethal Company: selling {count} piece(s) worth {value} ({what})");
+                    return LinkResult.Done(new LinkData().Set("count", count).Set("value", value)
+                        .Set("pays", Quota.Pays(value, LethalWorld.BuyingRate)));
+                case Carry.Refusal.Busy: return LinkResult.Refuse(LinkRefusal.Busy);
+                case Carry.Refusal.NotLanded: return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+                case Carry.Refusal.NothingThere: return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+                case Carry.Refusal.Full: return LinkResult.Refuse(LinkRefusal.LimitReached);
+                default: return LinkResult.Refuse(LinkRefusal.Failed);
+            }
+        }
+
+        /// <summary>The context's <c>job</c>.</summary>
+        static string Job(Carry carry) => !carry.Active ? "idle" : carry.Going == Carry.To.Counter ? "selling" : "carrying";
 
         // ---- reading the game ---------------------------------------------------------------------------
 
@@ -482,7 +519,7 @@ namespace AstraLethal
                 if (Scrap.InShipToSell(p)) shipScrap += p.Value;
             var body = LethalPlayer.Body;
             int danger = body != null && !LethalPlayer.Dead ? Threats.Near(body.position, LethalPlayer.Inside).Count : 0;
-            string job = carry.Active ? "carrying" : "idle";
+            string job = Job(carry);
             string key = $"{phase}|{hoursLeft}|{quotaLeft}|{daysLeft}|{shipScrap}|{place}|{danger}|{job}";
             if (key == lastContext) return;
             var d = new LinkData()

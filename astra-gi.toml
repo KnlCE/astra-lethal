@@ -8,6 +8,10 @@ authors = ["mihailinl"]
 license = "MIT"
 repo = "https://github.com/mihailinl/astra-lethal"
 
+# The mod loader's proxy this places in the game's folder (the [[files]] row for winhttp.dll below).
+[integration.loader]
+proxies = ["winhttp.dll"]
+
 # What this integration asks of Astra: the [[config_writes]] row below hands the foundation the
 # avatar bridge's ${bridge_token}, which only the "presentation" capability allows.
 [integration.capabilities]
@@ -97,6 +101,14 @@ name = "carry_to_ship"
 description = "Carry scrap into the ship, where it counts: what the player holds, the nearest piece, or every piece near them"
 params = "astra/tools/carry_to_ship.json"
 result = "astra/tools/carry_to_ship.result.json"
+danger = "game"
+companion = true
+
+[[integration.link.tools]]
+name = "sell"
+description = "At the Company, put the ship's scrap on its counter to sell it: the pieces quota_plan chooses, or all of it"
+params = "astra/tools/sell.json"
+result = "astra/tools/sell.result.json"
 danger = "game"
 companion = true
 

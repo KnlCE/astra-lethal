@@ -10,8 +10,9 @@ namespace AstraLethal
     /// <summary>
     /// She carries scrap to the ship for you, one piece at a time, at a walk that a heavy piece slows:
     /// to the piece, out of the facility through its door, up into the ship, and puts it down there, where
-    /// it counts as if you had brought it (<see cref="Haul"/>). What she carries is the game's real item
-    /// (hidden on an anchor at her hand) and, in her hand, its look (<see cref="Look"/>).
+    /// it counts as if you had brought it (<see cref="Haul"/>). At the Company she carries it the other
+    /// way: out of the ship onto its counter, which buys it (<see cref="Company"/>). What she carries is
+    /// the game's real item (hidden on an anchor at her hand) and, in her hand, its look (<see cref="Look"/>).
     /// <para>
     /// She drops it where she is, and the job ends, when a dangerous creature comes within
     /// <see cref="ThreatReach"/> of her (the owner's rule, 2026-12-11: she cannot be hurt, the item can be
@@ -23,6 +24,9 @@ namespace AstraLethal
     sealed class Carry
     {
         public enum What { FromYou, Nearest, AllNear }
+
+        /// <summary>Where the pieces go: into the ship (from the moon), or onto the Company's counter (out of the ship).</summary>
+        public enum To { Ship, Counter }
 
         /// <summary>A dangerous creature this close to her: she drops it and goes back to you, metres.</summary>
         public const float ThreatReach = 8f;
@@ -42,7 +46,7 @@ namespace AstraLethal
         public const string Bone = "rightHand";
 
         /// <summary>DoorIn: into the facility for a piece in it; DoorOut: out of it with the piece.</summary>
-        enum Leg { DoorIn, ToPiece, Picking, DoorOut, ToShip }
+        enum Leg { DoorIn, ToPiece, Picking, DoorOut, Deliver }
 
         readonly GameIntegration astra;
         readonly ConfigEntry<string> grip, gripTurn;
@@ -52,6 +56,7 @@ namespace AstraLethal
         readonly List<Mesh> baked = new List<Mesh>();
 
         Component piece;
+        To to;
         bool holding;
         Leg leg;
         Vector3 goal;
@@ -66,7 +71,7 @@ namespace AstraLethal
         Transform anchor;
         HeldItem look;
 
-        /// <summary>The job ended: why (the spec's <c>work_ended</c> reason) and how many pieces she put in the ship.</summary>
+        /// <summary>The job ended: why (the spec's <c>work_ended</c> reason) and how many pieces she put where they go.</summary>
         public event System.Action<string, int> Ended;
 
         public Carry(GameIntegration astra, ConfigFile config)
@@ -81,16 +86,19 @@ namespace AstraLethal
 
         public bool Active => piece != null;
 
+        /// <summary>Where the pieces of the job go.</summary>
+        public To Going => to;
+
         /// <summary>A piece is in her hands now (the pack's <c>carrying</c>).</summary>
         public bool Holding => holding;
 
-        /// <summary>Pieces in the ship so far, and what they are worth.</summary>
+        /// <summary>Pieces put where they go so far, and what they are worth.</summary>
         public int Carried => carried;
         public int CarriedValue => carriedValue;
 
         // ---- starting ---------------------------------------------------------------------------------
 
-        public enum Refusal { None, Busy, NothingThere, NotLanded, Broken }
+        public enum Refusal { None, Busy, NothingThere, NotLanded, Full, Broken }
 
         /// <summary>Start the job; the pieces she will carry, and what they are worth.</summary>
         public Refusal Start(What what, Vector3 herPosition, out int count, out int value)
@@ -125,8 +133,32 @@ namespace AstraLethal
                 foreach (var p in found) queue.Add(p.Body);
                 if (queue.Count == 0) return Refusal.NothingThere;
             }
+            return Begin(To.Ship, herPosition, out count, out value);
+        }
+
+        /// <summary>Sell at the Company: she takes <paramref name="pieces"/> out of the ship one at a
+        /// time and puts them on its counter, where the Company buys them as it buys yours.</summary>
+        public Refusal Sell(List<Scrap.Piece> pieces, Vector3 herPosition, out int count, out int value)
+        {
+            count = 0;
+            value = 0;
+            if (Active) return Refusal.Busy;
+            if (!Haul.Works || !Company.Works) return Refusal.Broken;
+            if (LethalWorld.Now != LethalWorld.Phase.Landed || !LethalWorld.AtCompany || Company.Desk == null) return Refusal.NotLanded;
+            if (Company.Full) return Refusal.Full;
+            queue.Clear();
+            foreach (var p in pieces)
+                if (p.Body != null && !Haul.Held(p.Body) && Haul.InShip(p.Body)) queue.Add(p.Body);
+            if (queue.Count == 0) return Refusal.NothingThere;
+            return Begin(To.Counter, herPosition, out count, out value);
+        }
+
+        Refusal Begin(To where, Vector3 herPosition, out int count, out int value)
+        {
+            value = 0;
             foreach (var c in queue) value += Scrap.ValueOf(c);
             count = queue.Count;
+            to = where;
             carried = carriedValue = 0;
             herAt = herPosition;
             herInside = LethalPlayer.Inside;
@@ -134,6 +166,10 @@ namespace AstraLethal
             Next();
             return Refusal.None;
         }
+
+        /// <summary>The piece is not hers to take any more: you hold it, or it is already where she would
+        /// take it (in the ship; for the counter, out of the ship).</summary>
+        bool Gone(Component c) => Haul.Held(c) || (to == To.Ship ? Haul.InShip(c) : !Haul.InShip(c));
 
         /// <summary>The apparatus and a beehive she takes only from your hands: picked up off the floor,
         /// the game's own events of them (the facility's lights going out, the bees) would be skipped.</summary>
@@ -162,13 +198,13 @@ namespace AstraLethal
                 }
                 var next = queue[best];
                 queue.RemoveAt(best);
-                if (next == null || Haul.Held(next) || Haul.InShip(next)) continue;
+                if (next == null || Gone(next)) continue;
                 piece = next;
                 walking = false;
                 legSince = Time.time;
                 // A piece on the other side of the facility's doors (the next one of all_near, after she
                 // took the last one out): through the door that leads nearest to it first.
-                leg = Scrap.InFactory(next) != herInside && Doors.Best(herAt, herInside, next.transform.position, out door)
+                leg = to == To.Ship && Scrap.InFactory(next) != herInside && Doors.Best(herAt, herInside, next.transform.position, out door)
                     ? Leg.DoorIn : Leg.ToPiece;
                 return;
             }
@@ -185,8 +221,8 @@ namespace AstraLethal
             var her = f.Her;
             if (!her.Placed) return true;
             herAt = her.Position;
-            // You picked it up yourself, or it is in the ship already: on to the next one.
-            if (!holding && (Haul.Held(piece) || Haul.InShip(piece)))
+            // You picked it up yourself, or it is where she would take it already: on to the next one.
+            if (!holding && Gone(piece))
             {
                 Next();
                 return Active;
@@ -218,7 +254,7 @@ namespace AstraLethal
                     f.Hold(piece.transform.position);
                     float t = Time.time - pickSince;
                     if (!holding && t >= TakeAt) PickUp();
-                    if (holding && t >= PickFor) ToShip();
+                    if (holding && t >= PickFor) Onward();
                     break;
                 case Leg.DoorOut:
                     if (Walk(f, door.Door, speed))
@@ -227,16 +263,8 @@ namespace AstraLethal
                         ToShip();
                     }
                     break;
-                case Leg.ToShip:
-                    if (Walk(f, goal, speed))
-                    {
-                        Haul.PutInShip(piece, goal);
-                        carried++;
-                        carriedValue += Scrap.ValueOf(piece);
-                        PluginLog.Info($"Astra put '{piece.name}' in the ship ({carried} so far)");
-                        LetGo();
-                        Next();
-                    }
+                case Leg.Deliver:
+                    if (Walk(f, goal, speed)) Deliver();
                     break;
             }
             if (holding) Hold(f);
@@ -273,13 +301,49 @@ namespace AstraLethal
             holding = true;
         }
 
+        /// <summary>Picked up: on to where it goes.</summary>
+        void Onward()
+        {
+            walking = false;
+            if (to == To.Ship)
+            {
+                ToShip();
+                return;
+            }
+            var from = LethalWorld.ShipFloor != null ? LethalWorld.ShipFloor.position : herAt;
+            if (!Company.Stand(from, out goal))
+            {
+                Abort("failed");
+                return;
+            }
+            leg = Leg.Deliver;
+        }
+
         /// <summary>To the ship: through the facility's best door first, when she is in it.</summary>
         void ToShip()
         {
             goal = ShipSpot(carried);
             walking = false;
             if (herInside && Doors.Best(herAt, true, goal, out door)) leg = Leg.DoorOut;
-            else leg = Leg.ToShip;
+            else leg = Leg.Deliver;
+        }
+
+        /// <summary>She is there: down in the ship, or onto the counter (full, or the desk would not take
+        /// it: she drops it and the job ends).</summary>
+        void Deliver()
+        {
+            var p = piece;
+            if (to == To.Ship) Haul.PutInShip(p, goal);
+            else if (Company.Full || !Company.Place(p))
+            {
+                Abort("failed");
+                return;
+            }
+            carried++;
+            carriedValue += Scrap.ValueOf(p);
+            PluginLog.Info(to == To.Ship ? $"Astra put '{p.name}' in the ship ({carried} so far)" : $"Astra put '{p.name}' on the Company's counter ({carried} so far)");
+            LetGo();
+            Next();
         }
 
         /// <summary>Where in the ship's room the <paramref name="n"/>th piece goes: a small grid about the
@@ -358,8 +422,9 @@ namespace AstraLethal
             if (piece == null) { End("failed"); return; }
             if (LethalWorld.Now != LethalWorld.Phase.Landed)
             {
-                // The ship leaves: what is in its room stays, the rest is lost (yours too).
-                if (holding && Haul.InShipRoom(herAt)) PutDownInShip();
+                // The ship leaves: what is in its room stays, the rest is lost (yours too). Taken out of
+                // it to sell, a piece still in the room goes back down there (Abort's drop does that).
+                if (to == To.Ship && holding && Haul.InShipRoom(herAt)) PutDownInShip();
                 Abort("failed");
                 return;
             }

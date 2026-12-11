@@ -65,6 +65,7 @@
       "enum": [
         "idle",
         "carrying",
+        "selling",
         "bringing",
         "guiding"
       ],

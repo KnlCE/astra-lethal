@@ -39,18 +39,38 @@ namespace AstraLethal
 
         public static Component Desk => Lethal.First(DepositItemsDesk) as Component;
 
-        /// <summary>How many pieces lie on the counter now.</summary>
+        /// <summary>How many pieces the desk has taken and not yet bought.</summary>
         public static int OnCounter => Desk is Component d && ItemsOnCounter.Get(d) is IList l ? l.Count : 0;
 
-        /// <summary>Where she stands to put a piece on the counter: in front of it, on the floor.</summary>
-        public static bool Stand(out Vector3 at)
+        /// <summary>The counter holds as much as it can (the game counts what lies in the desk's container).</summary>
+        public static bool Full
+        {
+            get
+            {
+                var desk = Desk;
+                var container = desk != null ? DeskObjectsContainer.Get(desk) : null;
+                return container != null && Lethal.GrabbableObject.ClrType != null
+                    && container.GetComponentsInChildren(Lethal.GrabbableObject.ClrType).Length >= CounterHolds;
+            }
+        }
+
+        /// <summary>Where she stands to put a piece on the counter: just before its near edge, seen from
+        /// <paramref name="from"/> (the ship: the side you come from), on the floor.</summary>
+        public static bool Stand(Vector3 from, out Vector3 at)
         {
             at = default;
             var desk = Desk;
             var box = desk != null ? TriggerCollider.Get(desk) : null;
             if (box == null) return false;
-            at = box.bounds.center;
-            at.y = box.bounds.min.y;
+            var b = box.bounds;
+            var edge = b.ClosestPoint(from);
+            var away = from - edge;
+            away.y = 0;
+            if (away.sqrMagnitude > 1e-4f) edge += away.normalized * 0.7f;
+            at = edge;
+            at.y = b.min.y;
+            if (Physics.Raycast(new Vector3(edge.x, b.min.y + 1f, edge.z), Vector3.down, out var hit, 6f, ~0, QueryTriggerInteraction.Ignore))
+                at = hit.point;
             return true;
         }
 
@@ -67,8 +87,8 @@ namespace AstraLethal
             if (Physics.Raycast(new Ray(p + Vector3.up * 3f, Vector3.down), out var hit, 8f, CounterMask, QueryTriggerInteraction.Collide))
                 p = hit.point;
             if (ItemProperties.Get(item) is object props) p.y += VerticalOffset.Get(props);
-            var parent = container.transform;
-            Haul.PlaceOn(item, parent, parent.InverseTransformPoint(p));
+            // As the game: the desk is told first, then the piece is set down on it. Told nothing, it
+            // stays in her hands (the caller drops it).
             var net = item.GetComponent(NetworkObject);
             if (net == null) return false;
             object reference;
@@ -78,7 +98,10 @@ namespace AstraLethal
                 PluginLog.WarnOnce("desk reference", "the Company's counter: no NetworkObjectReference for the piece: " + (e.InnerException ?? e).Message);
                 return false;
             }
-            return Lethal.Call(AddObjectToDeskServerRpc, desk, reference);
+            if (!Lethal.Call(AddObjectToDeskServerRpc, desk, reference)) return false;
+            var parent = container.transform;
+            Haul.PlaceOn(item, parent, parent.InverseTransformPoint(p));
+            return true;
         }
     }
 }

@@ -107,6 +107,9 @@ namespace AstraLethal
                 if (you != null) Lethal.Call(SetItemInElevator, you, false, true, item);
                 return;
             }
+            // Out of the ship (she took it from there to sell, and could not): it is not the ship's any more.
+            var who = LethalPlayer.Local;
+            if (who != null) Lethal.Call(SetItemInElevator, who, false, false, item);
             Let(item, r != null ? PropsContainer.Get(r) : null, at, inside);
         }
 

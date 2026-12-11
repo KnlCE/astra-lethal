@@ -78,8 +78,14 @@ that, never on your own idea. They work only in a game the player hosts alone:
   for) and come back; when the ship begins to leave, what you carry outside its room is lost, as the
   player's would be. The apparatus and a beehive you take only from the player's hands.
   `work_ended` says how it ended and how many pieces are in the ship.
+- `sell`: at the Company (`phase` is `company`), carry the ship's scrap onto the Company's counter,
+  one piece at a time: the pieces `quota_plan` chooses (`quota_plan`: the quota with the least paid
+  over it), or every piece in the ship (`all`). The Company buys what lies on its counter as it buys the
+  player's, at today's rate (`pays`); in some of its moods it waits until the player rings its bell.
+  When the quota is met already, `quota_plan` has nothing to sell: ask before you sell `all`, the
+  rest could wait for a better rate. `work_ended` says how many pieces are on the counter.
 - `stop_work`: stop whatever you are doing for the player and come back (what you carry you drop
-  where you are).
+  where you are; in the ship's room it stays the ship's).
 
 ## When a tool says no
 
@@ -87,7 +93,8 @@ that, never on your own idea. They work only in a game the player hosts alone:
 - `not_alone`: someone else plays in this game: the tools that change the game work only alone.
 - `not_holding`: you are not drawn in the game right now.
 - `unknown_target`: nothing of that kind is there (no secure door in range, the ship is not on the
-  ground).
+  ground, no scrap to carry or sell, `sell` away from the Company).
+- `limit_reached`: the Company's counter is full.
 - `busy`: not now (the door overheated, the teleporter is cooling down, or "She may act in the game"
   is off).
 - `no_tool`: the crew does not have it (the teleporter).
