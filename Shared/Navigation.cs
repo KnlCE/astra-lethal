@@ -1,6 +1,7 @@
-// копия astra-repo 87ea907, до переноса в SDK
+// копия astra-repo fb6a522, до переноса в SDK
 // SPDX-License-Identifier: MIT
-// A candidate for the Astra SDK: no game types here,
+// Shared with other game integrations, a candidate for the Astra SDK. astra-repo is its only author:
+// others copy it and send changes here. No game types here,
 // only UnityEngine and the Astra SDK, and every limit is a parameter.
 using System.Collections.Generic;
 using Astra.Sdk;
@@ -220,6 +221,29 @@ namespace Astra.Repo.Shared
             return false;
         }
 
+        /// <summary>
+        /// Whether one can walk straight from <paramref name="from"/> to <paramref name="to"/> on the mesh (of the
+        /// agent type that answered last, else of any): both within <paramref name="snap"/> of it, and the line
+        /// between crosses no edge (a wall, a door's frame, a corner). A body that goes straight at a point
+        /// through physics gets stuck where this is false.
+        /// </summary>
+        public static bool Straight(Vector3 from, Vector3 to, float snap)
+        {
+            if (lastAgent is int last && Straight(last, from, to, snap, out bool clear)) return clear;
+            for (int i = 0; i < NavMesh.GetSettingsCount(); i++)
+                if (Straight(NavMesh.GetSettingsByIndex(i).agentTypeID, from, to, snap, out clear)) return clear;
+            return true; // no mesh here: nothing to say against it
+        }
+
+        static bool Straight(int agent, Vector3 from, Vector3 to, float snap, out bool clear)
+        {
+            clear = true;
+            var filter = new NavMeshQueryFilter { agentTypeID = agent, areaMask = NavMesh.AllAreas };
+            if (!NavMesh.SamplePosition(from, out var a, snap, filter) || !NavMesh.SamplePosition(to, out var b, snap, filter)) return false;
+            clear = !NavMesh.Raycast(a.position, b.position, out _, filter);
+            return true;
+        }
+
         /// <summary>The walkable spot of the mesh nearest <paramref name="p"/> within <paramref name="radius"/>, on
         /// the areas of <paramref name="areaMask"/> (all by default).</summary>
         public static bool Snap(Vector3 p, float radius, out Vector3 onMesh, int areaMask = NavMesh.AllAreas)
@@ -344,10 +368,22 @@ namespace Astra.Repo.Shared
 
         /// <summary>Put her at <paramref name="p"/> (on the ground under it), turned toward
         /// <paramref name="dir"/>.</summary>
+        /// <summary>The highest step up she takes in one frame, metres.</summary>
+        public const float MaxStepUp = 0.5f;
+
         public static void Place(FrameContext f, Vector3 p, Vector3 dir, float turnRate = 6f)
         {
             var her = f.Her;
-            if (f.GroundBelow(p + Vector3.up * 1.2f, 2.5f, out var hit)) p = hit.point;
+            // A step up at most (stairs, a threshold), and down as far as it falls. From 1.2 m over her feet,
+            // every frame, she climbed a shelving unit board by board to its top, 8 m up (live check
+            // 2026-12-11, R.E.P.O.).
+            // Never on a thing that moves (a body the physics moves): what she lifted from under her feet
+            // lifted her with it (live check 2026-12-11). There, the level's mesh floor, if any.
+            if (f.GroundBelow(p + Vector3.up * MaxStepUp, MaxStepUp + 2f, out var hit))
+            {
+                if (hit.rigidbody == null || hit.rigidbody.isKinematic) p = hit.point;
+                else if (NavPath.Floor(p, 1.5f, out var floor)) p = floor;
+            }
             her.Position = p;
             her.Airborne = false;
             dir.y = 0;
