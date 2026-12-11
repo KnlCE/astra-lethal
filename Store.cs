@@ -84,6 +84,15 @@ namespace AstraLethal
                 && ItemName.Exists && CreditsWorth.Exists && ItemDropship.Exists;
         }
 
+        /// <summary>The word of an item by its game <c>itemName</c>, or null: not one of the store's goods.</summary>
+        public static string WordOf(string itemName)
+        {
+            var l = Letters(itemName);
+            foreach (var g in Goods)
+                if (g.game == l) return g.word;
+            return null;
+        }
+
         static string Letters(string name)
         {
             if (string.IsNullOrEmpty(name)) return "";

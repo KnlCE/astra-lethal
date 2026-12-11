@@ -113,6 +113,14 @@ danger = "game"
 companion = true
 
 [[integration.link.tools]]
+name = "bring"
+description = "Bring the player a piece of the crew's equipment from the ship (a flashlight, a shovel...): set down at their feet"
+params = "astra/tools/bring.json"
+result = "astra/tools/bring.result.json"
+danger = "game"
+companion = true
+
+[[integration.link.tools]]
 name = "stop_work"
 description = "Stop whatever you are doing for the player and come back"
 params = "astra/tools/stop_work.json"

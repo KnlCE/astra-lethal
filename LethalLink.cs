@@ -63,6 +63,7 @@ namespace AstraLethal
                 .Tool("buy", a => Game(() => Buy(a.Str("item"), a.Num("count"))))
                 .Tool("carry_to_ship", a => Game(() => Drawn(() => CarryToShip(a.Str("what")))))
                 .Tool("sell", a => Game(() => Drawn(() => Sell(a.Str("what")))))
+                .Tool("bring", a => Game(() => Drawn(() => Bring(a.Str("item")))))
                 .Tool("stop_work", _ => StopWork("asked"))
                 .OnFrame(Step);
             link.StopWork += why => StopWork(why);
@@ -231,8 +232,39 @@ namespace AstraLethal
             }
         }
 
+        /// <summary><c>bring</c>: a piece of the crew's equipment of that kind lying in the ship, to you.</summary>
+        LinkResult Bring(string word)
+        {
+            if (System.Array.IndexOf(Store.Words, word) < 0) return LinkResult.Refuse(LinkRefusal.BadArgs);
+            Component item = null;
+            foreach (var p in Scrap.All)
+                if (!p.IsScrap && p.InShip && p.Loose && p.Body != null && Store.WordOf(p.Name) == word)
+                {
+                    item = p.Body;
+                    break;
+                }
+            // None of it in the ship: the crew has none, or someone carries it.
+            if (item == null) return LinkResult.Refuse(LinkRefusal.NoTool);
+            var you = LethalPlayer.Body;
+            orders.Follow();
+            switch (carry.Bring(item, orders.HerPosition))
+            {
+                case Carry.Refusal.None:
+                    int far = you != null ? Mathf.RoundToInt(Vector3.Distance(item.transform.position, you.position)) : 0;
+                    PluginLog.Info($"Astra Link for Lethal Company: bringing '{item.name}' ({far} m)");
+                    return LinkResult.Done(new LinkData().Set("distance", far));
+                case Carry.Refusal.Busy: return LinkResult.Refuse(LinkRefusal.Busy);
+                case Carry.Refusal.NotLanded: return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+                case Carry.Refusal.NothingThere: return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+                default: return LinkResult.Refuse(LinkRefusal.Failed);
+            }
+        }
+
         /// <summary>The context's <c>job</c>.</summary>
-        static string Job(Carry carry) => !carry.Active ? "idle" : carry.Going == Carry.To.Counter ? "selling" : "carrying";
+        static string Job(Carry carry) => !carry.Active ? "idle"
+            : carry.Going == Carry.To.Counter ? "selling"
+            : carry.Going == Carry.To.You ? "bringing"
+            : "carrying";
 
         // ---- reading the game ---------------------------------------------------------------------------
 

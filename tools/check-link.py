@@ -182,6 +182,8 @@ check(moons is not None and moons + ["other", "unknown"] == status["moon"]["enum
 goods = cs_strings("Store.cs", r"public static readonly string\[\] Words =\s*\{(.*?)\};")
 buy = load_json(os.path.join(ROOT, "astra", "tools", "buy.json"))["properties"]
 check(goods is not None and goods == buy["item"]["enum"], "Store.Words is buy's item enum")
+bring = load_json(os.path.join(ROOT, "astra", "tools", "bring.json"))["properties"]
+check(goods is not None and goods == bring["item"]["enum"], "Store.Words is bring's item enum")
 store_src = open(os.path.join(ROOT, "Store.cs"), encoding="utf-8").read()
 pairs = [w for _, w in re.findall(r'\("([a-z]+)", "([a-z_]+)"\)', store_src)]
 check(pairs == goods, "Store.Goods names exactly Store.Words, in order")

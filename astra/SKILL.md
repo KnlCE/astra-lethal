@@ -84,6 +84,10 @@ that, never on your own idea. They work only in a game the player hosts alone:
   player's, at today's rate (`pays`); in some of its moods it waits until the player rings its bell.
   When the quota is met already, `quota_plan` has nothing to sell: ask before you sell `all`, the
   rest could wait for a better rate. `work_ended` says how many pieces are on the counter.
+- `bring`: fetch a piece of the crew's equipment of that kind from the ship (a flashlight, a shovel,
+  a walkie-talkie…) and set it down at the player's feet, wherever they are (into the facility through
+  its door; you follow them when they move). `no_tool`: none of it lies in the ship (the crew has none,
+  or someone carries it). `distance` is how far it is from them; `work_ended` says when it is there.
 - `stop_work`: stop whatever you are doing for the player and come back (what you carry you drop
   where you are; in the ship's room it stays the ship's).
 
@@ -97,4 +101,4 @@ that, never on your own idea. They work only in a game the player hosts alone:
 - `limit_reached`: the Company's counter is full.
 - `busy`: not now (the door overheated, the teleporter is cooling down, or "She may act in the game"
   is off).
-- `no_tool`: the crew does not have it (the teleporter).
+- `no_tool`: the crew does not have it (the teleporter; for `bring`, none of it in the ship).

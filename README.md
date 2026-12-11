@@ -28,6 +28,7 @@ the game) her AI also:
 - carries scrap into the ship for you, where it counts toward the quota: what you hold, the nearest
   piece, or every piece near you, one at a time; she drops it when a creature comes close or the ship
   begins to leave (`carry_to_ship`);
+- brings you a piece of the crew's equipment from the ship, wherever you are (`bring`);
 - at the Company, carries the ship's scrap onto its counter for you: what meets the quota with the
   least wasted, or all of it (`sell`);
 - when you ask, in a game you host alone, presses the ship's buttons for you — the hangar door and the
