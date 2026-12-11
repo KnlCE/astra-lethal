@@ -1,0 +1,458 @@
+using System.Collections.Generic;
+using Astra.Bridge;
+using Astra.Sdk;
+using BepInEx.Logging;
+using UnityEngine;
+
+namespace AstraLethal
+{
+    /// <summary>
+    /// Lethal Company through Astra Link (AstraPlugins <c>spec/games/link-v1.md</c>): what her AI may do
+    /// here, and what it is told. The table that declares all of it is <c>[integration.link]</c> in
+    /// <c>astra-gi.toml</c>, with its schemas in <c>astra/</c>; this class answers it.
+    /// <para><b>Off unless Astra turns it on.</b> The foundation connects only when Astra started the game
+    /// with a link file for this integration, and Astra grants only what you switched on for the game.</para>
+    /// <para><b>What changes your game, only when you ask, and only alone.</b> The <c>danger = "game"</c>
+    /// tools (the hangar door, the teleporter, the facility's doors and turrets) press the game's own
+    /// buttons for you. Astra offers them only in a turn YOU started, with "She may act in the game" on
+    /// (link-v1.md §5, "Actions in the game"), and this game refuses them anywhere but a game you host
+    /// alone (<see cref="Game"/>). Everything told to the AI is facts — names from the schemas' enums,
+    /// numbers, booleans — never text from the game or from another player.</para>
+    /// </summary>
+    sealed class LethalLink
+    {
+        /// <summary>A hit that takes at least this many points of your 100 is an event.</summary>
+        const int HurtPoints = 20;
+        /// <summary>Between two <c>player_hurt</c> events at least this long, seconds.</summary>
+        const float HurtEvery = 5f;
+        /// <summary>The context is looked at this often, and sent only when it changed, seconds.</summary>
+        const float ContextEvery = 1f;
+
+        enum State { Out, Alive, Dead }
+
+        readonly GameLink link;
+        readonly Orders orders;
+        readonly ManualLogSource log;
+
+        State state = State.Out;
+        int highHealth = -1;
+        float highHealthAt, lastHurt = -100;
+        float nextContext;
+        string lastContext;
+        bool startPending;
+        /// <summary>The quota this game was last seen at, and whether it was met then: a quota met while
+        /// you play is the goal reached.</summary>
+        int quotaSeen = -1;
+        bool quotaMetSeen;
+
+        public LethalLink(GameIntegration astra, Orders orders, ManualLogSource log)
+        {
+            link = astra.Link;
+            this.orders = orders;
+            this.log = log;
+            link.Tool("move", a => Her(() => Move(a.Str("to"))))
+                .Tool("get_status", _ => InGame(Status))
+                .Tool("scrap_report", a => InGame(() => ScrapReport(a.Str("scope"))))
+                .Tool("threats_nearby", _ => InGame(ThreatsNearby))
+                .Tool("quota_plan", _ => InGame(QuotaPlan))
+                .Tool("ship_door", a => Game(() => ShipDoor(a.Str("state"))))
+                .Tool("teleport_me", _ => Game(TeleportMe))
+                .Tool("facility", a => Game(() => FacilityAct(a.Str("action"), a.Str("range"))))
+                .Tool("stop_work", _ => StopWork("asked"))
+                .OnFrame(Step);
+            link.StopWork += why => StopWork(why);
+            orders.Allowed = () => link.Live && link.Grants.HasTool("move");
+            link.GrantsChanged += g =>
+            {
+                if (!g.HasTool("move")) orders.Reset();
+            };
+            link.Ended += why =>
+            {
+                orders.Reset();
+                log.LogInfo($"Astra Link for Lethal Company ended ({why})");
+            };
+        }
+
+        /// <summary>The game is closing: say the session ended, if anything still carries it.</summary>
+        public void Quit()
+        {
+            if (state != State.Out) link.Event("session_ended");
+            state = State.Out;
+        }
+
+        // ---- who may do what --------------------------------------------------------------------------
+
+        /// <summary>A tool that moves her: only while you play and she is drawn.</summary>
+        static LinkResult Her(System.Func<LinkResult> act)
+        {
+            var refused = Playing();
+            if (refused != null) return refused;
+            if (!AstraSdk.Drawn) return LinkResult.Refuse(LinkRefusal.NotHolding);
+            return act();
+        }
+
+        /// <summary>A tool that reads the game: only while you are in a game (dead or alive: a dead
+        /// employee still watches the round).</summary>
+        static LinkResult InGame(System.Func<LinkResult> act) =>
+            LethalWorld.InGame ? act() : LinkResult.Refuse(LinkRefusal.NotInWorld);
+
+        /// <summary>
+        /// A <c>danger = "game"</c> tool: it changes your own game. Only while you play, alone in a game you
+        /// host (link-v1.md §5, "Actions in the game": Astra checks this too, and the game holds the line
+        /// itself), with "She may act in the game" granted.
+        /// </summary>
+        LinkResult Game(System.Func<LinkResult> act)
+        {
+            var refused = Playing();
+            if (refused != null) return refused;
+            if (!LethalWorld.Alone) return LinkResult.Refuse(LinkRefusal.NotAlone);
+            if (!link.Acts) return LinkResult.Refuse(LinkRefusal.Busy);
+            return act();
+        }
+
+        /// <summary>Null while you play; else the refusal that says why not.</summary>
+        static LinkResult Playing()
+        {
+            if (!LethalWorld.InGame) return LinkResult.Refuse(LinkRefusal.NotInWorld);
+            if (LethalPlayer.Dead) return LinkResult.Refuse(LinkRefusal.PlayerDead);
+            return null;
+        }
+
+        // ---- her ----------------------------------------------------------------------------------------
+
+        /// <summary><c>move</c>: follow you, wait where she stands, or walk up to you.</summary>
+        LinkResult Move(string to)
+        {
+            if (to != "follow" && to != "stay" && to != "come") return LinkResult.Refuse(LinkRefusal.BadArgs);
+            var player = LethalPlayer.Locate();
+            if (player == null) return LinkResult.Refuse(LinkRefusal.Busy);
+            var d = new LinkData().Set("doing", to);
+            switch (to)
+            {
+                case "follow":
+                    orders.Follow();
+                    break;
+                case "stay":
+                    orders.Stay();
+                    break;
+                default:
+                    orders.Come();
+                    d.Set("distance_m", Round1(Flat(player.Value.Feet - orders.HerPosition)));
+                    break;
+            }
+            return LinkResult.Done(d);
+        }
+
+        /// <summary>End all of her work for you, said back as what she was doing. Nothing she does in
+        /// this game is work yet (carrying comes with the next stage): it says "nothing".</summary>
+        LinkResult StopWork(string why)
+        {
+            if (why != "asked") log.LogInfo($"Astra Link for Lethal Company: her work stopped ({why})");
+            return LinkResult.Done(new LinkData().Set("stopped", true).Set("was", "nothing"));
+        }
+
+        // ---- reading the game ---------------------------------------------------------------------------
+
+        static LinkResult Status()
+        {
+            var d = new LinkData()
+                .Set("moon", LethalWorld.Moon)
+                .Set("weather", LethalWorld.Weather)
+                .Set("health", LethalPlayer.Health)
+                .Set("carried_lb", LethalPlayer.CarriedPounds)
+                .Set("buying_rate_pct", Mathf.Clamp(Mathf.RoundToInt(LethalWorld.BuyingRate * 100f), 0, 1000));
+            int credits = LethalWorld.Credits;
+            if (credits >= 0) d.Set("credits", credits);
+            float clock = LethalWorld.ClockHours;
+            if (!float.IsNaN(clock)) d.Set("clock_hour", Round1(clock));
+            LethalWorld.UntilLeaving(out _, out float minutes);
+            if (!float.IsNaN(minutes)) d.Set("real_minutes_left", Round1(minutes));
+            return LinkResult.Done(d);
+        }
+
+        static LinkResult ScrapReport(string scope)
+        {
+            scope = string.IsNullOrEmpty(scope) ? "near" : scope;
+            if (scope != "near" && scope != "level") return LinkResult.Refuse(LinkRefusal.BadArgs);
+            var body = LethalPlayer.Body;
+            if (body == null) return LinkResult.Refuse(LinkRefusal.Busy);
+            var you = body.position;
+            bool inside = LethalPlayer.Inside;
+            int count = 0, value = 0;
+            Scrap.Piece nearest = default;
+            float best = float.PositiveInfinity;
+            foreach (var p in Scrap.All)
+            {
+                if (!Scrap.Lying(p)) continue;
+                if (scope == "near" && !Scrap.Near(p, you, inside)) continue;
+                count++;
+                value += p.Value;
+                // The nearest: on your side of the facility's doors first (the other side is far by any path).
+                float d = Vector3.Distance(p.Position, you) + (p.InFactory == inside ? 0 : 100000f);
+                if (d < best)
+                {
+                    best = d;
+                    nearest = p;
+                }
+            }
+            var data = new LinkData().Set("scope", scope).Set("count", count).Set("total_value", value);
+            if (count > 0 && nearest.Body != null)
+            {
+                data.Set("nearest_value", nearest.Value)
+                    .Set("nearest_m", Round1(Vector3.Distance(nearest.Position, you)))
+                    .Set("nearest_dir", Direction(body, nearest.Position))
+                    .Set("nearest_height", Height(you, nearest.Position))
+                    .Set("nearest_two_handed", nearest.TwoHanded);
+            }
+            return LinkResult.Done(data);
+        }
+
+        static LinkResult ThreatsNearby()
+        {
+            var body = LethalPlayer.Body;
+            if (body == null) return LinkResult.Refuse(LinkRefusal.Busy);
+            bool inside = LethalPlayer.Inside;
+            var near = Threats.Near(body.position, inside);
+            var data = new LinkData().Set("count", near.Count).Set("where", inside ? "inside" : "outside");
+            if (near.Count > 0)
+                data.Set("nearest", near.Nearest)
+                    .Set("nearest_m", Round1(near.NearestMetres))
+                    .Set("nearest_dir", Direction(body, near.NearestPosition))
+                    .Set("nearest_height", Height(body.position, near.NearestPosition));
+            return LinkResult.Done(data);
+        }
+
+        static LinkResult QuotaPlan()
+        {
+            var plan = Quota.Make();
+            return LinkResult.Done(new LinkData()
+                .Set("quota_left", LethalWorld.QuotaLeft)
+                .Set("met", plan.Met)
+                .Set("enough", plan.Enough)
+                .Set("sell_count", plan.Count)
+                .Set("sell_value", plan.Value)
+                .Set("pays", plan.Pays)
+                .Set("over", plan.Over)
+                .Set("ship_value", plan.ShipValue));
+        }
+
+        // ---- the ship's buttons, the facility's codes -----------------------------------------------
+
+        static LinkResult ShipDoor(string want)
+        {
+            if (want != "open" && want != "close") return LinkResult.Refuse(LinkRefusal.BadArgs);
+            bool close = want == "close";
+            switch (Ship.Door(close))
+            {
+                case Ship.DoorResult.Done:
+                case Ship.DoorResult.Already:
+                    break;
+                case Ship.DoorResult.NotLanded:
+                case Ship.DoorResult.NoButton:
+                    return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+                default:
+                    // The button would not press: the door overheated, or the game holds its buttons.
+                    return LinkResult.Refuse(LinkRefusal.Busy);
+            }
+            return LinkResult.Done(new LinkData()
+                .Set("door", close ? "closed" : "open")
+                .Set("changed", LethalWorld.HangarClosed == close)
+                .Set("power_pct", Mathf.Clamp(Mathf.RoundToInt(Ship.DoorPowerNow * 100f), 0, 100)));
+        }
+
+        static LinkResult TeleportMe()
+        {
+            switch (Ship.TeleportYou())
+            {
+                case Ship.TeleportResult.Done: return LinkResult.Done(new LinkData().Set("teleporting", true));
+                case Ship.TeleportResult.NoTeleporter: return LinkResult.Refuse(LinkRefusal.NoTool);
+                case Ship.TeleportResult.CoolingDown: return LinkResult.Refuse(LinkRefusal.Busy);
+                case Ship.TeleportResult.NotLanded: return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+                default: return LinkResult.Refuse(LinkRefusal.Failed);
+            }
+        }
+
+        static LinkResult FacilityAct(string action, string range)
+        {
+            range = string.IsNullOrEmpty(range) ? "near" : range;
+            if (range != "near" && range != "all") return LinkResult.Refuse(LinkRefusal.BadArgs);
+            if (LethalWorld.Now != LethalWorld.Phase.Landed || LethalWorld.AtCompany) return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+            var body = LethalPlayer.Body;
+            if (body == null) return LinkResult.Refuse(LinkRefusal.Busy);
+            var outcome = Facility.Act(action, range == "all", body.position);
+            if (outcome == null) return LinkResult.Refuse(LinkRefusal.BadArgs);
+            var o = outcome.Value;
+            if (o.Found == 0) return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+            PluginLog.Info($"Astra Link for Lethal Company: {action} ({range}): {o.Done} of {o.Found}, {o.Skipped} skipped");
+            return LinkResult.Done(new LinkData().Set("found", o.Found).Set("done", o.Done).Set("skipped", o.Skipped));
+        }
+
+        // ---- what happens: events, the context, quiet --------------------------------------------------
+
+        /// <summary>Every frame while Link is connected, whether she is drawn or not.</summary>
+        void Step()
+        {
+            bool game = LethalWorld.InGame;
+            bool dead = game && LethalPlayer.Dead;
+            link.Alone(game && LethalWorld.Alone);
+            Ship.Step();
+
+            if (!game)
+            {
+                if (state != State.Out && !startPending) link.Event("session_ended");
+                state = State.Out;
+                startPending = false;
+            }
+            else if (!dead)
+            {
+                if (state == State.Out) Begin();
+                else if (state == State.Dead)
+                {
+                    link.Event("player_revived");
+                    highHealth = -1;
+                }
+                state = State.Alive;
+            }
+            else if (state == State.Alive)
+            {
+                link.Event("player_died");
+                state = State.Dead;
+            }
+            if (startPending && state != State.Out && link.Live)
+            {
+                link.Event("session_started");
+                startPending = false;
+            }
+
+            // Quiet: not in the main menu, nor while you type at the terminal or in the chat.
+            link.Quiet(state == State.Out || LethalPlayer.Busy);
+            if (state == State.Out) return;
+            try
+            {
+                if (state == State.Alive) Hurt();
+                QuotaMet();
+                if (Time.unscaledTime >= nextContext)
+                {
+                    nextContext = Time.unscaledTime + ContextEvery;
+                    SayContext();
+                }
+            }
+            catch (System.Exception e)
+            {
+                // What the game is told may miss a frame; the session, quiet and "alone" above must not.
+                if (warnedStep.Add(e.GetType().FullName + e.TargetSite)) log.LogWarning($"Astra Link for Lethal Company: telling Astra what happens failed this frame: {e}");
+            }
+        }
+
+        readonly HashSet<string> warnedStep = new HashSet<string>();
+
+        /// <summary>Into a game: a session starts, she follows.</summary>
+        void Begin()
+        {
+            orders.Reset();
+            lastContext = null;
+            highHealth = -1;
+            quotaSeen = -1;
+            nextContext = Time.unscaledTime + 2f;
+            startPending = true;
+        }
+
+        /// <summary>A hit that took <see cref="HurtPoints"/> or more of your health within half a second.</summary>
+        void Hurt()
+        {
+            int h = LethalPlayer.Health;
+            float now = Time.time;
+            // The highest health of the last half second: a hit that lands over a few frames counts whole.
+            if (highHealth < 0 || h >= highHealth || now - highHealthAt > 0.5f)
+            {
+                highHealth = h;
+                highHealthAt = now;
+            }
+            int lost = highHealth - h;
+            if (lost < HurtPoints || now - lastHurt < HurtEvery) return;
+            lastHurt = now;
+            highHealth = h;
+            highHealthAt = now;
+            link.Event("player_hurt", new LinkData().Set("damage", lost).Set("health", h));
+        }
+
+        /// <summary>The quota met while you play: the goal reached (once per quota).</summary>
+        void QuotaMet()
+        {
+            int quota = LethalWorld.ProfitQuotaNow;
+            if (quota <= 0) return;
+            bool met = LethalWorld.QuotaFulfilledNow >= quota;
+            if (quota != quotaSeen)
+            {
+                quotaSeen = quota;
+                quotaMetSeen = met;
+                return;
+            }
+            if (met && !quotaMetSeen) link.Event("goal_reached", new LinkData().Set("goal", "quota_met"));
+            quotaMetSeen = met;
+        }
+
+        /// <summary>What the game is like now (the <c>context</c> schema), sent when it changed.</summary>
+        void SayContext()
+        {
+            string phase = LethalWorld.PhaseWord, place = Place();
+            LethalWorld.UntilLeaving(out float hours, out _);
+            // Half hours: the AI needs "about two hours left", and a finer clock would resend every second.
+            double hoursLeft = float.IsNaN(hours) ? -1 : System.Math.Round(hours * 2) / 2;
+            int quotaLeft = LethalWorld.QuotaLeft, daysLeft = LethalWorld.DaysLeft;
+            int shipScrap = 0;
+            foreach (var p in Scrap.All)
+                if (Scrap.InShipToSell(p)) shipScrap += p.Value;
+            var body = LethalPlayer.Body;
+            int danger = body != null && !LethalPlayer.Dead ? Threats.Near(body.position, LethalPlayer.Inside).Count : 0;
+            const string job = "idle";
+            string key = $"{phase}|{hoursLeft}|{quotaLeft}|{daysLeft}|{shipScrap}|{place}|{danger}|{job}";
+            if (key == lastContext) return;
+            var d = new LinkData()
+                .Set("phase", phase)
+                .Set("quota_left", quotaLeft)
+                .Set("days_left", daysLeft)
+                .Set("ship_scrap", shipScrap)
+                .Set("place", place)
+                .Set("danger_near", danger)
+                .Set("job", job);
+            if (hoursLeft >= 0) d.Set("hours_left", hoursLeft);
+            if (link.Context(d)) lastContext = key;
+        }
+
+        static string Place()
+        {
+            if (LethalWorld.Now == LethalWorld.Phase.Orbit) return "orbit";
+            if (LethalPlayer.InShip) return "ship";
+            return LethalPlayer.Inside ? "facility" : "outside";
+        }
+
+        // ---- words for where things are -----------------------------------------------------------------
+
+        /// <summary>Where <paramref name="at"/> is from you: ahead, right, behind or left of where you face.</summary>
+        internal static string Direction(Transform you, Vector3 at)
+        {
+            var to = at - you.position;
+            to.y = 0;
+            if (to.sqrMagnitude < 0.25f) return "ahead";
+            var fwd = you.forward;
+            fwd.y = 0;
+            float angle = Vector3.SignedAngle(fwd, to, Vector3.up);
+            if (angle >= -45 && angle <= 45) return "ahead";
+            if (angle > 45 && angle < 135) return "right";
+            if (angle < -45 && angle > -135) return "left";
+            return "behind";
+        }
+
+        /// <summary>Above or below you by more than a storey, or about level.</summary>
+        internal static string Height(Vector3 you, Vector3 at)
+        {
+            float dy = at.y - you.y;
+            return dy > 2.5f ? "above" : dy < -2.5f ? "below" : "same";
+        }
+
+        static double Round1(float v) => float.IsNaN(v) || float.IsInfinity(v) ? 0 : System.Math.Round(v, 1);
+
+        static float Flat(Vector3 v) => new Vector3(v.x, 0, v.z).magnitude;
+    }
+}

@@ -23,7 +23,7 @@ CONFIG=${CONFIG:-Release}
 FOUNDATION_DIR=${FOUNDATION_DIR:-../astra-bepinex/artifacts/foundation-mono}
 BEPINEX_DIST=${BEPINEX_DIST:-./bepinex-dist}
 
-for need in "$FOUNDATION_DIR/BepInEx/plugins/Astra/Astra.Unity.dll" "$BEPINEX_DIST/BepInEx/core/BepInEx.dll" "bin/$CONFIG/$TFM/$ASSEMBLY_NAME.dll"; do
+for need in astra/context.json astra/SKILL.md "$FOUNDATION_DIR/BepInEx/plugins/Astra/Astra.Unity.dll" "$BEPINEX_DIST/BepInEx/core/BepInEx.dll" "bin/$CONFIG/$TFM/$ASSEMBLY_NAME.dll"; do
   [ -f "$need" ] || { echo "make-astra-gi.sh: missing '$need' — build the foundation (tools/pack.sh in astra-bepinex), unpack BepInEx into BEPINEX_DIST, and 'dotnet build -c $CONFIG' this repo first" >&2; exit 1; }
 done
 
@@ -57,6 +57,8 @@ cp licenses/BepInEx-LICENSE.txt "$OUT/licenses/BepInEx-LICENSE.txt"
 cp licenses/astra-foundation-LICENSE.txt "$OUT/licenses/astra-foundation-LICENSE.txt"
 
 cp astra-gi.toml "$OUT/astra-gi.toml"
+# Astra Link's schemas and skill, which [integration.link] in astra-gi.toml names.
+cp -r astra "$OUT/astra"
 
 rm -f astra-gi.zip
 ( cd "$OUT" && zip -qr - . ) > astra-gi.zip

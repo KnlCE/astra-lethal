@@ -20,6 +20,9 @@
     <Version>0.2.4</Version>
     <SteamAppId>1966720</SteamAppId>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- The Astra foundation and SDK this integration builds against and bundles: tools/fetch.sh
+         downloads exactly this release (digest-pinned) into nuget-local/ and foundation/. -->
+    <AstraVersion>0.10.0</AstraVersion>
   </PropertyGroup>
   <!-- This machine only (git ignores it): the Astra SDK's LOCAL feed, for building against an
        unreleased foundation/SDK before it reaches NuGet. Never a game folder — this project no
@@ -27,7 +30,7 @@
   <Import Project="GameDir.props.user" Condition="Exists('GameDir.props.user')" />
 
   <ItemGroup>
-    <PackageReference Include="Astra.Unity.Sdk" Version="[0.5.0,1)" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Astra.Unity.Sdk" Version="[$(AstraVersion),1)" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="BepInEx.PluginInfoProps" Version="2.1.0" PrivateAssets="all" />
     <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
     <PackageReference Include="UnityEngine.Modules" Version="2021.3.45" IncludeAssets="compile" PrivateAssets="all" />

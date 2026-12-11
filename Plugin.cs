@@ -13,7 +13,12 @@ namespace AstraLethal
     /// (its colliders-and-rooms mask), and follows you in and out of the facility;</item>
     /// <item>raw facts for her animation set every frame — how frightened you are, whether you are
     /// inside the facility or in the ship, crouching, on a ladder, under water. What they look like is
-    /// the set's business (a pack can make her scared, quiet, or curious).</item>
+    /// the set's business (a pack can make her scared, quiet, or curious);</item>
+    /// <item>with Astra Link (when Astra started the game with it, and only what you switched on), her AI
+    /// may ask her to wait, come or follow; read the round for you (the clock, the quota, the loot and
+    /// the creatures near you, what to sell for the quota); and, when you ask in a game you host alone,
+    /// press the ship's buttons for you — the hangar door, the teleporter — and work the facility's
+    /// secure doors, turrets and mines with their terminal codes (<see cref="LethalLink"/>).</item>
     /// </list>
     /// Every game type (<c>StartOfRound</c>, <c>GameNetworkManager</c>, <c>PlayerControllerB</c>) is
     /// reached by NAME through <see cref="Astra.Sdk.GameType"/>: this plugin compiles against the
@@ -29,6 +34,8 @@ namespace AstraLethal
             StartOfRoundType.Member<int>("collidersAndRoomMaskAndDefault");
         static readonly Member<float> FearLevel = StartOfRoundType.Member<float>("fearLevel");
 
+        LethalLink lethalLink;
+
         void Awake()
         {
             var astra = AstraSdk.Register(MyPluginInfo.PLUGIN_GUID, "Lethal Company");
@@ -39,6 +46,9 @@ namespace AstraLethal
             // Its dark is darker than most games': at the engine's default floor she read as a lit
             // figure in a pitch-black corridor (the user's live check, 2026-10-07). Half of it.
             astra.UseLook(floor: 0.10f);
+            var orders = new Orders();
+            astra.UseBrain(new LethalBrain(orders));
+            lethalLink = new LethalLink(astra, orders, Logger);
             astra.OnFrame(f =>
             {
                 var round = StartOfRoundType.Static<object>("Instance");
@@ -58,5 +68,21 @@ namespace AstraLethal
             });
             Logger.LogInfo("Astra is coming along on the job");
         }
+
+        bool probed;
+
+        void Update()
+        {
+            // Every name this plugin reads, looked up once in the first round, so a name this build of the
+            // game lacks is in the log (not first met by a tool call in the middle of a job).
+            if (probed || Lethal.Round == null) return;
+            probed = true;
+            Lethal.Probe();
+            var missing = new System.Collections.Generic.List<string>(GameType.Missing);
+            missing.AddRange(Lethal.MissingMethods);
+            if (missing.Count > 0) Logger.LogWarning("names this Lethal Company build lacks (what needs them will not work): " + string.Join(", ", missing));
+        }
+
+        void OnApplicationQuit() => lethalLink?.Quit();
     }
 }

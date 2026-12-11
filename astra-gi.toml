@@ -13,6 +13,113 @@ repo = "https://github.com/mihailinl/astra-lethal"
 [integration.capabilities]
 companion = ["presentation"]
 
+# Astra Link (AstraPlugins spec/games/link-v1.md and manifest.md section 2.6): what Astra's AI may do in
+# Lethal Company and what it is told. The schemas in astra/ are facts only. Astra grants none of it until
+# the player switches it on for the game.
+[integration.link]
+context = "astra/context.json"
+shares_other_players = false
+# Starts with a name/description frontmatter: without it Astra reads no Link table at all.
+skill = "astra/SKILL.md"
+# No talk: the person speaks to her through Astra's own chat, voice key or wake word (link-v1.md §5
+# "Voice key": a turn a talk opened is the game's, not the person's).
+
+[[integration.link.tools]]
+name = "move"
+description = "Follow the player, wait where you stand, or walk up to the player"
+params = "astra/tools/move.json"
+result = "astra/tools/move.result.json"
+danger = "low"
+companion = true
+
+[[integration.link.tools]]
+name = "get_status"
+description = "The moon, weather, clock, real minutes until the ship leaves, the crew's credits, the player's health and load, the Company's rate"
+params = "astra/tools/get_status.json"
+result = "astra/tools/get_status.result.json"
+danger = "low"
+
+[[integration.link.tools]]
+name = "scrap_report"
+description = "The scrap lying free that is not in the ship yet, near the player or on the whole moon: how much, its value, and the nearest piece"
+params = "astra/tools/scrap_report.json"
+result = "astra/tools/scrap_report.result.json"
+danger = "low"
+
+[[integration.link.tools]]
+name = "threats_nearby"
+description = "Dangerous creatures within 30 m of the player: how many, the nearest one's kind, distance and direction"
+params = "astra/tools/threats_nearby.json"
+result = "astra/tools/threats_nearby.result.json"
+danger = "low"
+
+[[integration.link.tools]]
+name = "quota_plan"
+description = "What to sell at the Company to meet the quota with the least wasted: how many pieces of the ship's scrap, their value and what they pay today"
+params = "astra/tools/quota_plan.json"
+result = "astra/tools/quota_plan.result.json"
+danger = "low"
+
+# The ship's buttons and the facility's terminal codes (link-v1.md §5 "Actions in the game"): they change
+# your game, so danger = "game": only when you ask, only in a game you host alone, never behind a card.
+# stop_work is the stops tool every GI with game tools declares.
+
+[[integration.link.tools]]
+name = "ship_door"
+description = "Open or close the ship's hangar door with its own buttons (on the ground only)"
+params = "astra/tools/ship_door.json"
+result = "astra/tools/ship_door.result.json"
+danger = "game"
+
+[[integration.link.tools]]
+name = "teleport_me"
+description = "Press the ship's teleporter button: it beams the player back into the ship"
+params = "astra/tools/teleport_me.json"
+result = "astra/tools/teleport_me.result.json"
+danger = "game"
+
+[[integration.link.tools]]
+name = "facility"
+description = "Open or close the facility's secure doors, or switch off its turrets, mines or spike traps for a few seconds, as the ship's terminal codes do"
+params = "astra/tools/facility.json"
+result = "astra/tools/facility.result.json"
+danger = "game"
+
+[[integration.link.tools]]
+name = "stop_work"
+description = "Stop whatever you are doing for the player and come back"
+params = "astra/tools/stop_work.json"
+result = "astra/tools/stop_work.result.json"
+danger = "low"
+stops = true
+companion = true
+
+[[integration.link.events]]
+name = "session_started"
+data = "astra/events/session_started.json"
+
+[[integration.link.events]]
+name = "session_ended"
+data = "astra/events/session_ended.json"
+
+[[integration.link.events]]
+name = "player_hurt"
+data = "astra/events/player_hurt.json"
+
+[[integration.link.events]]
+name = "player_died"
+data = "astra/events/player_died.json"
+speaks = true
+
+[[integration.link.events]]
+name = "player_revived"
+data = "astra/events/player_revived.json"
+
+[[integration.link.events]]
+name = "goal_reached"
+data = "astra/events/goal_reached.json"
+speaks = true
+
 [target]                           # which game
 steam_appid = 1966720
 exe = "Lethal Company.exe"         # relative to the game folder
