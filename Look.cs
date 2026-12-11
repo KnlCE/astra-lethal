@@ -43,6 +43,27 @@ namespace AstraLethal
             return null;
         }
 
+        /// <summary>The middle of a look's meshes, in its root's own frame before the root's scale.</summary>
+        public static Vector3 Centre(GameObject root)
+        {
+            bool any = false;
+            Bounds all = default;
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null) continue;
+                var t = mf.transform;
+                var b = mf.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    var p = t.localPosition + t.localRotation * Vector3.Scale(t.localScale, corner);
+                    if (!any) { all = new Bounds(p, Vector3.zero); any = true; }
+                    else all.Encapsulate(p);
+                }
+            }
+            return any ? all.center : Vector3.zero;
+        }
+
         // The meshes the game itself leaves alone when it hides or shows an item (EnableItemMeshes).
         static bool Skip(Renderer r) => !r.enabled || !r.gameObject.activeInHierarchy
             || r.gameObject.CompareTag("DoNotSet") || r.gameObject.CompareTag("InteractTrigger");

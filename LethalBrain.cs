@@ -18,6 +18,10 @@ namespace AstraLethal
 
         readonly Orders orders;
         readonly Carry carry;
+        // Where the ship was last frame: it moves when it lands and when it leaves.
+        Vector3 shipWas;
+        Quaternion shipTurnWas = Quaternion.identity;
+        bool shipKnown;
 
         public LethalBrain(Orders orders, Carry carry)
         {
@@ -28,6 +32,7 @@ namespace AstraLethal
         public void Step(FrameContext f)
         {
             orders.Check(LethalPlayer.Local);
+            Ride(f);
             // Carrying for you is all she does while she does it.
             if (!carry.Step(f)) Decide(f);
             orders.HerPlaced = f.Her.Placed;
@@ -90,6 +95,33 @@ namespace AstraLethal
             her.Airborne = false;
             if (dir.sqrMagnitude > 0.01f) her.Facing = Vector3.RotateTowards(her.Facing, dir, 3f * f.DeltaTime, 0f);
             return false;
+        }
+
+        /// <summary>The ship moves (landing, leaving) and the follower knows no moving floor: in the ship she
+        /// moves with it, as you do (the game carries you on <c>elevatorTransform</c>).</summary>
+        void Ride(FrameContext f)
+        {
+            var ship = LethalWorld.ShipFloor;
+            if (ship == null)
+            {
+                shipKnown = false;
+                return;
+            }
+            var her = f.Her;
+            if (shipKnown && her.Placed && (ship.position != shipWas || ship.rotation != shipTurnWas))
+            {
+                var local = Quaternion.Inverse(shipTurnWas) * (her.Position - shipWas);
+                var now = ship.position + ship.rotation * local;
+                var hull = LethalWorld.ShipHull;
+                if (hull != null && hull.bounds.Contains(now + Vector3.up * 0.5f))
+                {
+                    her.Position = now;
+                    her.Facing = ship.rotation * Quaternion.Inverse(shipTurnWas) * her.Facing;
+                }
+            }
+            shipWas = ship.position;
+            shipTurnWas = ship.rotation;
+            shipKnown = true;
         }
 
         static float Flat(Vector3 v) => new Vector3(v.x, 0, v.z).magnitude;

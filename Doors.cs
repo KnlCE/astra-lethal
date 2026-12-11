@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Astra.Sdk;
 using UnityEngine;
 
@@ -52,6 +53,35 @@ namespace AstraLethal
                 way = new Way { Door = here.position, Beyond = there.position };
             }
             return best < float.MaxValue;
+        }
+
+        /// <summary>Which side of the facility's doors <paramref name="p"/> is on: the side of the door
+        /// point nearest it (the facility lies far from the moon's surface). Null without doors.</summary>
+        public static bool? Inside(Vector3 p)
+        {
+            bool? side = null;
+            float best = float.MaxValue;
+            foreach (var a in Lethal.All(EntranceTeleport))
+            {
+                if (!(a is Component door) || door == null) continue;
+                var at = EntrancePoint.Get(door);
+                if (at == null) continue;
+                float d = (at.position - p).sqrMagnitude;
+                if (d >= best) continue;
+                best = d;
+                side = !IsEntranceToBuilding.Get(door);
+            }
+            return side;
+        }
+
+        /// <summary>The door points out on the moon (the entrances TO the building), for a log.</summary>
+        public static List<Vector3> OutsidePoints()
+        {
+            var points = new List<Vector3>();
+            foreach (var a in Lethal.All(EntranceTeleport))
+                if (a is Component door && door != null && IsEntranceToBuilding.Get(door) && EntrancePoint.Get(door) is Transform t && t != null)
+                    points.Add(t.position);
+            return points;
         }
 
         static Transform Pair(Object[] all, Component door)

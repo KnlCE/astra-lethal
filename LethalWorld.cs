@@ -20,6 +20,7 @@ namespace AstraLethal
         static readonly Member<float> CompanyBuyingRate = Lethal.StartOfRound.Member<float>("companyBuyingRate");
         static readonly Member<Transform> ElevatorTransform = Lethal.StartOfRound.Member<Transform>("elevatorTransform");
         static readonly Member<Collider> ShipInnerRoomBounds = Lethal.StartOfRound.Member<Collider>("shipInnerRoomBounds");
+        static readonly Member<Collider> ShipBounds = Lethal.StartOfRound.Member<Collider>("shipBounds");
 
         // SelectableLevel
         static readonly Member<string> PlanetName = Lethal.SelectableLevel.Member<string>("PlanetName");
@@ -216,6 +217,9 @@ namespace AstraLethal
 
         /// <summary>The ship's moving floor (what carries the loot in it), or null.</summary>
         public static Transform ShipFloor => Lethal.Round is object r ? ElevatorTransform.Get(r) : null;
+
+        /// <summary>The whole ship (its room and the ramp), or null.</summary>
+        public static Collider ShipHull => Lethal.Round is object r ? ShipBounds.Get(r) : null;
 
         /// <summary>The ship's room (the bounds where an item counts as in the ship), or null.</summary>
         public static Collider ShipRoom => Lethal.Round is object r ? ShipInnerRoomBounds.Get(r) : null;

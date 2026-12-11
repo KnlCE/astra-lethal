@@ -49,12 +49,18 @@ namespace AstraLethal
         /// seconds: more is a way she cannot walk.</summary>
         const float LegFor = 150f;
         public const string Bone = "rightHand";
+        /// <summary>Her other hand: with both near each other (the carry clip's hold) what she carries sits
+        /// between them.</summary>
+        const string Left = "leftHand";
+        /// <summary>Her hands this far apart or nearer hold it between them; further (her arms at her
+        /// sides), it sits in her right hand at Grip, metres.</summary>
+        const float BothHandsWithin = 0.55f;
 
         /// <summary>DoorIn: through the facility's door to the piece; DoorOut: through it with the piece.</summary>
         enum Leg { DoorIn, ToPiece, Picking, DoorOut, Deliver }
 
         readonly GameIntegration astra;
-        readonly ConfigEntry<string> grip, gripTurn;
+        readonly ConfigEntry<string> grip, gripTurn, between;
         readonly List<Component> queue = new List<Component>();
         readonly List<Vector3> corners = new List<Vector3>();
         readonly Walker walker = new Walker();
@@ -75,6 +81,8 @@ namespace AstraLethal
         int carried, carriedValue;
         Transform anchor;
         HeldItem look;
+        /// <summary>The middle of the look's meshes in its own frame (unscaled), and its scale.</summary>
+        Vector3 lookCentre, lookScale = Vector3.one;
 
         /// <summary>The job ended: why (the spec's <c>work_ended</c> reason) and how many pieces she put where they go.</summary>
         public event System.Action<string, int> Ended;
@@ -85,8 +93,10 @@ namespace AstraLethal
             grip = config.Bind("Hand", "Grip", "0,0.05,0.05",
                 "Where what she carries sits, in metres in her right hand bone's frame (x,y,z; at rest +X is her left, +Y up, +Z her facing).");
             gripTurn = config.Bind("Hand", "GripTurn", "0,0,0",
-                "How what she carries is turned in her right hand bone's frame, in degrees (x,y,z Euler angles, Unity's order).");
-            astra.UseBones(Bone);
+                "How what she carries is turned, in degrees (x,y,z Euler angles, Unity's order): in her body's frame when she holds it in both hands, else in her right hand bone's.");
+            between = config.Bind("Hand", "Between", "0,0,0.06",
+                "Where the middle of what she carries in both hands sits from the middle of her wrists, in metres in her body's frame (x: her right, y: up, z: her facing).");
+            astra.UseBones(Bone, Left);
         }
 
         public bool Active => piece != null;
@@ -178,7 +188,11 @@ namespace AstraLethal
             to = where;
             carried = carriedValue = 0;
             herAt = herPosition;
-            herInside = LethalPlayer.Inside;
+            // Her own side of the facility's doors, not yours: she may not have come through with you.
+            herInside = Doors.Inside(herPosition) ?? LethalPlayer.Inside;
+            var you = LethalPlayer.Body;
+            if (you != null)
+                PluginLog.Info($"carry: she starts {Vector3.Distance(you.position, herPosition):0} m from you, {(herInside ? "inside" : "outside")} (you {(LethalPlayer.Inside ? "inside" : "outside")})");
             drawnAt = Time.time;
             Next();
             return Refusal.None;
@@ -330,7 +344,12 @@ namespace AstraLethal
                 // Her hand stays empty; the piece is carried all the same.
                 PluginLog.WarnOnce("look " + piece.name, $"no look of '{piece.name}' for her hand: {e.Message}");
             }
-            if (item != null) look = astra.HoldItem(item, Bone, Vector(grip.Value, Vector3.zero), Quaternion.Euler(Vector(gripTurn.Value, Vector3.zero)));
+            if (item != null)
+            {
+                lookCentre = Look.Centre(item);
+                lookScale = item.transform.localScale;
+                look = astra.HoldItem(item, Bone, Vector(grip.Value, Vector3.zero), Quaternion.Euler(Vector(gripTurn.Value, Vector3.zero)));
+            }
             Haul.PickUp(piece, anchor);
             holding = true;
         }
@@ -414,11 +433,25 @@ namespace AstraLethal
                 anchor.position = f.Her.Position + Vector3.up + f.Her.Facing * 0.3f;
                 anchor.rotation = Quaternion.LookRotation(f.Her.Facing.sqrMagnitude > 0.01f ? f.Her.Facing : Vector3.forward);
             }
-            if (look != null)
+            if (look == null) return;
+            // Both hands close together (the carry clip): its middle between them, turned with her body. The
+            // grip is the bone's frame's, so it is worked out from the same bones every frame.
+            if (astra.TryBone(Bone, out var rp, out var rr) && astra.TryBone(Left, out var lp, out _)
+                && (rp - lp).sqrMagnitude <= BothHandsWithin * BothHandsWithin)
             {
-                look.GripPosition = Vector(grip.Value, look.GripPosition);
-                look.GripRotation = Quaternion.Euler(Vector(gripTurn.Value, look.GripRotation.eulerAngles));
+                var ahead = f.Her.Facing;
+                ahead.y = 0;
+                var body = Quaternion.LookRotation(ahead.sqrMagnitude > 1e-4f ? ahead.normalized : Vector3.forward, Vector3.up);
+                var turn = body * Quaternion.Euler(Vector(gripTurn.Value, Vector3.zero));
+                var middle = (rp + lp) * 0.5f + body * Vector(between.Value, Vector3.zero);
+                var at = middle - turn * Vector3.Scale(lookScale, lookCentre);
+                var inv = Quaternion.Inverse(rr);
+                look.GripPosition = inv * (at - rp);
+                look.GripRotation = inv * turn;
+                return;
             }
+            look.GripPosition = Vector(grip.Value, Vector3.zero);
+            look.GripRotation = Quaternion.Euler(Vector(gripTurn.Value, Vector3.zero));
         }
 
         /// <summary>One frame along the way to <paramref name="to"/> (the moon's or the facility's
@@ -444,7 +477,8 @@ namespace AstraLethal
                 {
                     // Once per moon and leg kind, with the mesh's own reason (which agent, how far off it the ends are).
                     PluginLog.WarnOnce("no way " + LethalWorld.Moon + " " + leg,
-                        $"no NavMesh way on {LethalWorld.Moon} ({leg}): she walks a straight line. {NavPath.Explain(her.Position, to, Way)}");
+                        $"no NavMesh way on {LethalWorld.Moon} ({leg}, she is {(herInside ? "inside" : "outside")}): she walks a straight line. {NavPath.Explain(her.Position, to, Way)}");
+                    Survey();
                     corners.Clear();
                     corners.Add(her.Position);
                     corners.Add(to);
@@ -457,6 +491,20 @@ namespace AstraLethal
             walking = false;
             return true;
         }
+
+        /// <summary>Once per moon, for the log: the mesh's way from the ship to every door out on the moon.</summary>
+        static void Survey()
+        {
+            var moon = LethalWorld.Moon;
+            if (moon == surveyed) return;
+            surveyed = moon;
+            var ship = ShipSpot(0);
+            int i = 0;
+            foreach (var door in Doors.OutsidePoints())
+                PluginLog.Info($"nav survey on {moon}: ship → door {i++} ({Vector3.Distance(ship, door):0} m): {NavPath.Explain(ship, door, Way)}");
+        }
+
+        static string surveyed;
 
         // ---- every frame (Link) ---------------------------------------------------------------------------
 
