@@ -40,7 +40,8 @@ namespace AstraLethal
         const float PieceFor = 180f;
         public const string Bone = "rightHand";
 
-        enum Leg { ToPiece, Picking, ToDoor, ToShip }
+        /// <summary>DoorIn: into the facility for a piece in it; DoorOut: out of it with the piece.</summary>
+        enum Leg { DoorIn, ToPiece, Picking, DoorOut, ToShip }
 
         readonly GameIntegration astra;
         readonly ConfigEntry<string> grip, gripTurn;
@@ -104,6 +105,8 @@ namespace AstraLethal
             {
                 var item = Haul.YouDrop();
                 if (item == null) return Refusal.NothingThere;
+                // You are in the middle of picking something up: the game drops it when that ends.
+                if (Haul.Held(item)) return Refusal.Busy;
                 queue.Add(item);
             }
             else
@@ -156,9 +159,12 @@ namespace AstraLethal
                 queue.RemoveAt(best);
                 if (next == null || Haul.Held(next) || Haul.InShip(next)) continue;
                 piece = next;
-                leg = Leg.ToPiece;
                 walking = false;
                 pieceSince = Time.time;
+                // A piece on the other side of the facility's doors (the next one of all_near, after she
+                // took the last one out): through the door that leads nearest to it first.
+                leg = Scrap.InFactory(next) != herInside && Doors.Best(herAt, herInside, next.transform.position, out door)
+                    ? Leg.DoorIn : Leg.ToPiece;
                 return;
             }
             End("done");
@@ -174,9 +180,22 @@ namespace AstraLethal
             var her = f.Her;
             if (!her.Placed) return true;
             herAt = her.Position;
-            float speed = LoadedPace / Mathf.Max(1f, Scrap.WeightOf(piece));
+            // You picked it up yourself, or it is in the ship already: on to the next one.
+            if (!holding && (Haul.Held(piece) || Haul.InShip(piece)))
+            {
+                Next();
+                return Active;
+            }
+            float speed = holding ? LoadedPace / Mathf.Max(1f, Scrap.WeightOf(piece)) : Pace;
             switch (leg)
             {
+                case Leg.DoorIn:
+                    if (Walk(f, door.Door, speed))
+                    {
+                        Cross(her);
+                        leg = Leg.ToPiece;
+                    }
+                    break;
                 case Leg.ToPiece:
                     if (Walk(f, piece.transform.position, Pace))
                     {
@@ -191,12 +210,10 @@ namespace AstraLethal
                     if (!holding && t >= TakeAt) PickUp();
                     if (holding && t >= PickFor) ToShip();
                     break;
-                case Leg.ToDoor:
+                case Leg.DoorOut:
                     if (Walk(f, door.Door, speed))
                     {
-                        her.Position = door.Beyond;
-                        herAt = door.Beyond;
-                        herInside = !herInside;
+                        Cross(her);
                         ToShip();
                     }
                     break;
@@ -214,6 +231,15 @@ namespace AstraLethal
             }
             if (holding) Hold(f);
             return true;
+        }
+
+        /// <summary>Through the facility's door: she comes out on its other side, as you do.</summary>
+        void Cross(Her her)
+        {
+            her.Position = door.Beyond;
+            herAt = door.Beyond;
+            herInside = !herInside;
+            walking = false;
         }
 
         void PickUp()
@@ -236,7 +262,7 @@ namespace AstraLethal
         {
             goal = ShipSpot(carried);
             walking = false;
-            if (herInside && Doors.Best(herAt, true, goal, out door)) leg = Leg.ToDoor;
+            if (herInside && Doors.Best(herAt, true, goal, out door)) leg = Leg.DoorOut;
             else leg = Leg.ToShip;
         }
 
@@ -275,12 +301,23 @@ namespace AstraLethal
         /// <summary>One frame along the way to <paramref name="to"/> (the moon's or the facility's
         /// NavMesh, <see cref="NavPath"/>); true when she is there. Where the mesh has no way (the ship's
         /// floor may be off it), the straight line.</summary>
+        /// <summary>The path's ends may be 3 m off the mesh: a piece on a shelf, a spot on the ship's
+        /// floor (which may not be on the moon's mesh).</summary>
+        static readonly NavPath.Options Way = WayOptions();
+
+        static NavPath.Options WayOptions()
+        {
+            var o = NavPath.Options.Default;
+            o.Snap = 3f;
+            return o;
+        }
+
         bool Walk(FrameContext f, Vector3 to, float speed)
         {
             var her = f.Her;
             if (!walking || (walkingTo - to).sqrMagnitude > 1f)
             {
-                if (!NavPath.Find(her.Position, to, corners, NavPath.Options.Default))
+                if (!NavPath.Find(her.Position, to, corners, Way))
                 {
                     PluginLog.WarnOnce("no way " + LethalWorld.Moon, $"no NavMesh way on {LethalWorld.Moon}: she walks a straight line");
                     corners.Clear();
@@ -314,9 +351,9 @@ namespace AstraLethal
             if (!LethalWorld.InGame || LethalPlayer.Dead || !LethalWorld.Alone || !acts) { Abort("stopped"); return; }
             if (Time.time - drawnAt > UndrawnFor) { Abort("stopped"); return; }
             if (Time.time - pieceSince > PieceFor) { Abort("too_far"); return; }
-            if (holding && Threats.Near(herAt, herInside, ThreatReach).Count > 0)
+            if (Threats.Near(herAt, herInside, ThreatReach).Count > 0)
             {
-                PluginLog.Info("Astra dropped what she carried: a creature came close");
+                PluginLog.Info(holding ? "Astra dropped what she carried: a creature came close" : "Astra left the scrap: a creature is near");
                 Abort("failed");
             }
         }

@@ -73,9 +73,10 @@ that, never on your own idea. They work only in a game the player hosts alone:
 - `carry_to_ship`: carry scrap into the ship, where it counts toward the quota and stays when the ship
   leaves: what the player holds (`from_me`: they drop it, you pick it up), the piece nearest them, or
   every piece within 30 m of them (`all_near`), one at a time. You walk at a pace a heavy piece slows,
-  out of the facility through its door, and put each one down in the ship. You drop what you carry
-  where you are when a dangerous creature comes within 8 m of you, or when the ship begins to leave
-  (lost, as the player's would be). The apparatus and a beehive you take only from the player's hands.
+  out of the facility through its door, and put each one down in the ship. When a dangerous creature
+  comes within 8 m of you, you drop what you carry where you are (or leave the piece you were going
+  for) and come back; when the ship begins to leave, what you carry outside its room is lost, as the
+  player's would be. The apparatus and a beehive you take only from the player's hands.
   `work_ended` says how it ended and how many pieces are in the ship.
 - `stop_work`: stop whatever you are doing for the player and come back (what you carry you drop
   where you are).

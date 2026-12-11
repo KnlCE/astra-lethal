@@ -100,6 +100,9 @@ namespace AstraLethal
         /// <summary>The weight in pounds the game shows for this piece (weight 1 = 0 lb).</summary>
         public static int Pounds(in Piece p) => Mathf.Max(0, Mathf.RoundToInt((p.Weight - 1f) * 105f));
 
+        /// <summary>The item lies in the facility (or is carried in it).</summary>
+        public static bool InFactory(Component item) => item != null && IsInFactory.Get(item, true);
+
         /// <summary>An item's scrap value now (0 when it is worth nothing).</summary>
         public static int ValueOf(Component item) => item != null ? Mathf.Max(0, ScrapValue.Get(item)) : 0;
 
