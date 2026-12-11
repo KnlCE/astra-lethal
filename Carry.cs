@@ -477,7 +477,7 @@ namespace AstraLethal
                 {
                     // Once per moon and leg kind, with the mesh's own reason (which agent, how far off it the ends are).
                     PluginLog.WarnOnce("no way " + LethalWorld.Moon + " " + leg,
-                        $"no NavMesh way on {LethalWorld.Moon} ({leg}, she is {(herInside ? "inside" : "outside")}): she walks a straight line. {NavPath.Explain(her.Position, to, Way)}");
+                        $"no NavMesh way on {LethalWorld.Moon} ({leg}, she is {(herInside ? "inside" : "outside")}): she walks a straight line. {NavPath.Explain(her.Position, to, Way)}; nearest mesh to her {Nearest(her.Position)}, to the goal {Nearest(to)}");
                     Survey();
                     corners.Clear();
                     corners.Add(her.Position);
@@ -492,12 +492,50 @@ namespace AstraLethal
             return true;
         }
 
-        /// <summary>Once per moon, for the log: the mesh's way from the ship to every door out on the moon.</summary>
-        static void Survey()
+        /// <summary>The nearest point of any mesh within 100 m, for a log: how far, and how far above or below.</summary>
+        static string Nearest(Vector3 p)
+        {
+            for (int i = 0; i < UnityEngine.AI.NavMesh.GetSettingsCount(); i++)
+            {
+                var filter = new UnityEngine.AI.NavMeshQueryFilter
+                {
+                    agentTypeID = UnityEngine.AI.NavMesh.GetSettingsByIndex(i).agentTypeID,
+                    areaMask = UnityEngine.AI.NavMesh.AllAreas,
+                };
+                if (UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 100f, filter))
+                    return $"{Vector3.Distance(p, hit.position):0.0} m (dy {hit.position.y - p.y:0.0})";
+            }
+            return "none within 100 m";
+        }
+
+        /// <summary>Once per moon, for the log: where the mesh is (how much of it lies on each side of the
+        /// facility's doors), and its way from the ship to every door out on the moon.</summary>
+        public static void Survey()
         {
             var moon = LethalWorld.Moon;
             if (moon == surveyed) return;
             surveyed = moon;
+            var tri = UnityEngine.AI.NavMesh.CalculateTriangulation();
+            var doors = Doors.Points();
+            int n = tri.vertices.Length, step = Mathf.Max(1, n / 2000), inside = 0, outside = 0;
+            float low = float.MaxValue, high = float.MinValue;
+            for (int v = 0; v < n; v += step)
+            {
+                var p = tri.vertices[v];
+                low = Mathf.Min(low, p.y);
+                high = Mathf.Max(high, p.y);
+                float best = float.MaxValue;
+                bool side = false;
+                foreach (var d in doors)
+                {
+                    float dd = (d.at - p).sqrMagnitude;
+                    if (dd < best) { best = dd; side = d.inside; }
+                }
+                if (side) inside++;
+                else outside++;
+            }
+            string doorYs = string.Join(", ", doors.ConvertAll(d => $"{(d.inside ? "in" : "out")} y {d.at.y:0}"));
+            PluginLog.Info($"nav survey on {moon}: {UnityEngine.AI.NavMesh.GetSettingsCount()} agent type(s); mesh {n} vertices, y {low:0} to {high:0}; sampled by the nearest door: {inside} inside, {outside} outside; doors: {doorYs}");
             var ship = ShipSpot(0);
             int i = 0;
             foreach (var door in Doors.OutsidePoints())

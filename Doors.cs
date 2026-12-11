@@ -74,6 +74,16 @@ namespace AstraLethal
             return side;
         }
 
+        /// <summary>Every door point and its side (true: inside the facility), for a log.</summary>
+        public static List<(Vector3 at, bool inside)> Points()
+        {
+            var points = new List<(Vector3, bool)>();
+            foreach (var a in Lethal.All(EntranceTeleport))
+                if (a is Component door && door != null && EntrancePoint.Get(door) is Transform t && t != null)
+                    points.Add((t.position, !IsEntranceToBuilding.Get(door)));
+            return points;
+        }
+
         /// <summary>The door points out on the moon (the entrances TO the building), for a log.</summary>
         public static List<Vector3> OutsidePoints()
         {

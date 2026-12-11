@@ -435,6 +435,8 @@ namespace AstraLethal
         // ---- what happens: events, the context, quiet --------------------------------------------------
 
         /// <summary>Every frame while Link is connected, whether she is drawn or not.</summary>
+        float landedAt = -1;
+
         void Step()
         {
             bool game = LethalWorld.InGame;
@@ -442,6 +444,13 @@ namespace AstraLethal
             link.Alone(game && LethalWorld.Alone);
             Ship.Step();
             carry.Watch(link.Live && link.Acts);
+            // Once per moon, a while after landing (the facility's mesh is baked by then): where the mesh is.
+            if (LethalWorld.Now == LethalWorld.Phase.Landed && !LethalWorld.AtCompany)
+            {
+                if (landedAt < 0) landedAt = Time.time;
+                else if (Time.time - landedAt > 5f) Carry.Survey();
+            }
+            else landedAt = -1;
 
             if (!game)
             {
