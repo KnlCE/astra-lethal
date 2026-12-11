@@ -1,4 +1,4 @@
-// копия astra-repo 4ca935c, до переноса в SDK
+// копия astra-repo 87ea907, до переноса в SDK
 // SPDX-License-Identifier: MIT
 // A candidate for the Astra SDK: no game types here,
 // only UnityEngine and the Astra SDK, and every limit is a parameter.
@@ -176,6 +176,11 @@ namespace Astra.Repo.Shared
                 bool s = NavMesh.SamplePosition(from, out var start, Mathf.Max(0.1f, o.Snap), filter);
                 bool e = NavMesh.SamplePosition(to, out var end, Mathf.Max(0.1f, o.Snap), filter);
                 sb.Append(s ? $" start +{Vector3.Distance(from, start.position):0.0}" : " start off").Append(e ? $" goal +{Vector3.Distance(to, end.position):0.0}" : " goal off");
+                // Off the mesh: how far the mesh is, and whether above or below (stairs, a table, a ledge).
+                if (!s && NavMesh.SamplePosition(from, out var nearS, 10f, filter))
+                    sb.Append($" (mesh {Vector3.Distance(from, nearS.position):0.0} m, dy {nearS.position.y - from.y:0.0})");
+                if (!e && NavMesh.SamplePosition(to, out var nearE, 10f, filter))
+                    sb.Append($" (goal's mesh {Vector3.Distance(to, nearE.position):0.0} m, dy {nearE.position.y - to.y:0.0})");
                 if (!s || !e) continue;
                 if (!NavMesh.CalculatePath(start.position, end.position, filter, scratch)) { sb.Append(" no path"); continue; }
                 sb.Append(' ').Append(scratch.status);
@@ -191,6 +196,28 @@ namespace Astra.Repo.Shared
             float l = 0;
             for (int i = 1; i < corners.Count; i++) l += Vector3.Distance(corners[i - 1], corners[i]);
             return l;
+        }
+
+        /// <summary>The mesh's floor nearest <paramref name="p"/> within <paramref name="radius"/>, on the mesh
+        /// of the agent type that answered last (else of any): for a body that rides on it, as a cart does.</summary>
+        public static bool Floor(Vector3 p, float radius, out Vector3 onMesh)
+        {
+            onMesh = p;
+            if (lastAgent is int last && NavMesh.SamplePosition(p, out var hit, radius, new NavMeshQueryFilter { agentTypeID = last, areaMask = NavMesh.AllAreas }))
+            {
+                onMesh = hit.position;
+                return true;
+            }
+            for (int i = 0; i < NavMesh.GetSettingsCount(); i++)
+            {
+                var filter = new NavMeshQueryFilter { agentTypeID = NavMesh.GetSettingsByIndex(i).agentTypeID, areaMask = NavMesh.AllAreas };
+                if (NavMesh.SamplePosition(p, out hit, radius, filter))
+                {
+                    onMesh = hit.position;
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>The walkable spot of the mesh nearest <paramref name="p"/> within <paramref name="radius"/>, on
