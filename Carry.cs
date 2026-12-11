@@ -442,7 +442,9 @@ namespace AstraLethal
             {
                 if (!NavPath.Find(her.Position, to, corners, Way))
                 {
-                    PluginLog.WarnOnce("no way " + LethalWorld.Moon, $"no NavMesh way on {LethalWorld.Moon}: she walks a straight line");
+                    // Once per moon and leg kind, with the mesh's own reason (which agent, how far off it the ends are).
+                    PluginLog.WarnOnce("no way " + LethalWorld.Moon + " " + leg,
+                        $"no NavMesh way on {LethalWorld.Moon} ({leg}): she walks a straight line. {NavPath.Explain(her.Position, to, Way)}");
                     corners.Clear();
                     corners.Add(her.Position);
                     corners.Add(to);
