@@ -53,6 +53,7 @@ namespace AstraLethal
         static readonly Member<int> NumberOfItemsInDropship = Lethal.Terminal.Member<int>("numberOfItemsInDropship");
         static readonly Member<bool> VehicleInDropship = Lethal.Terminal.Member<bool>("vehicleInDropship");
         static readonly Member<int> GroupCredits = Lethal.Terminal.Member<int>("groupCredits");
+        static readonly Member<bool> UseCreditsCooldown = Lethal.Terminal.Member<bool>("useCreditsCooldown");
         static readonly Member<string> ItemName = Lethal.Item.Member<string>("itemName");
         static readonly Member<int> CreditsWorth = Lethal.Item.Member<int>("creditsWorth");
         static readonly GameType ItemDropship = GameType.Find("ItemDropship");
@@ -61,7 +62,7 @@ namespace AstraLethal
         static readonly FieldInfo NumberOfItemsInDropshipField = Lethal.Field(Lethal.Terminal, "numberOfItemsInDropship");
         static readonly MethodInfo SyncGroupCreditsClientRpc = Lethal.Method(Lethal.Terminal, "SyncGroupCreditsClientRpc", false, typeof(int), typeof(int));
 
-        public enum Outcome { Bought, NotEnoughCredits, DropshipFull, VehicleOnWay, NotSold, NoTerminal, Failed }
+        public enum Outcome { Bought, NotEnoughCredits, DropshipFull, VehicleOnWay, NotSold, NoTerminal, Busy, Failed }
 
         public struct Order
         {
@@ -134,6 +135,8 @@ namespace AstraLethal
             o.CreditsLeft = credits;
             o.Soon = SoonOnThisLanding();
 
+            // The terminal waits for a credits sync (a route to a moon, a ship upgrade): it would overwrite ours.
+            if (UseCreditsCooldown.Get(term)) { o.Outcome = Outcome.Busy; return o; }
             if (VehicleInDropship.Get(term)) { o.Outcome = Outcome.VehicleOnWay; return o; }
             if (count + onWay > DropshipHold) { o.Outcome = Outcome.DropshipFull; return o; }
             if (credits < o.Cost) { o.Outcome = Outcome.NotEnoughCredits; return o; }

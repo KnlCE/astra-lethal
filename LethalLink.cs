@@ -349,6 +349,7 @@ namespace AstraLethal
                 case Store.Outcome.VehicleOnWay: outcome = "vehicle_on_way"; break;
                 case Store.Outcome.NotSold: return LinkResult.Refuse(LinkRefusal.UnknownTarget);
                 case Store.Outcome.NoTerminal: return LinkResult.Refuse(LinkRefusal.NotInWorld);
+                case Store.Outcome.Busy: return LinkResult.Refuse(LinkRefusal.Busy);
                 default: return LinkResult.Refuse(LinkRefusal.Failed);
             }
             if (o.Outcome == Store.Outcome.Bought)

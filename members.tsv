@@ -3,7 +3,7 @@
 # Run it after every game update: a renamed member does not crash the plugin, it quietly reads as its
 # default (the plugin also names every miss once in BepInEx/LogOutput.log).
 #
-# Last run: 2026-12-11, Steam build 22825947: 119/119 PASS.
+# Last run: 2026-12-11, Steam build 22825947: 127/127 PASS.
 #
 # Not covered by the tool (it checks fields, properties and parameterless methods only), so check
 # them by hand after an update (ILSpy):
@@ -13,6 +13,8 @@
 #   GrabbableObject.EnablePhysics(Boolean), EnableItemMeshes(Boolean), GetItemFloorPosition(Vector3)
 #   PlayerControllerB.SetItemInElevator(Boolean, Boolean, GrabbableObject)
 #   PlayerControllerB.DiscardHeldObject(Boolean, NetworkObject, Vector3, Boolean)
+#   RoundManager.CollectNewScrapForThisRound(GrabbableObject)
+#   DepositItemsDesk.AddObjectToDeskServerRpc(NetworkObjectReference)
 #
 # Type                      Member                              Kind      ExpectedType
 EnemyAI                     -                                   type      -
@@ -134,3 +136,11 @@ GrabbableObject             startFallingPosition                instance  Vector
 GrabbableObject             targetFloorPosition                 instance  Vector3
 GrabbableObject             floorYRot                           instance  Int32
 StartOfRound                propsContainer                      instance  Transform
+DepositItemsDesk            -                                   type      -
+StartOfRound                shipBounds                          instance  Collider
+Terminal                    useCreditsCooldown                  instance  Boolean
+GrabbableObject             OnPlaceObject                       method0   Void
+DepositItemsDesk            deskObjectsContainer                instance  NetworkObject
+DepositItemsDesk            triggerCollider                     instance  BoxCollider
+DepositItemsDesk            itemsOnCounter                      instance  object
+Item                        verticalOffset                      instance  Single

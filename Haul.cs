@@ -38,8 +38,24 @@ namespace AstraLethal
         static readonly MethodInfo SetItemInElevator = Lethal.MethodNamed(Lethal.PlayerControllerB, "SetItemInElevator", 3);
         static readonly MethodInfo DiscardHeldObject = Lethal.MethodNamed(Lethal.PlayerControllerB, "DiscardHeldObject", 4);
         static readonly Member<Transform> PropsContainer = Lethal.StartOfRound.Member<Transform>("propsContainer");
+        static readonly Member<Collider> ShipBounds = Lethal.StartOfRound.Member<Collider>("shipBounds");
+        static readonly Member<bool> GrabbableNow = Lethal.GrabbableObject.Member<bool>("grabbable");
+        static readonly Member<bool> GrabbableToEnemiesNow = Lethal.GrabbableObject.Member<bool>("grabbableToEnemies");
+        static readonly MethodInfo CollectNewScrapForThisRound = Lethal.MethodNamed(Lethal.RoundManager, "CollectNewScrapForThisRound", 1);
 
-        public static void Probe() => _ = IsHeld.Exists && IsInShipRoom.Exists && PropsContainer.Exists;
+        /// <summary>What an item allowed before she picked it up (its prefab may say nobody, or no creature,
+        /// may take it): given back when she lets go.</summary>
+        static readonly System.Collections.Generic.Dictionary<Component, (bool you, bool creatures)> allowed =
+            new System.Collections.Generic.Dictionary<Component, (bool, bool)>();
+
+        public static void Probe() => _ = IsHeld.Exists && IsInShipRoom.Exists && PropsContainer.Exists && ShipBounds.Exists;
+
+        /// <summary>A point is in the ship's room (the game tests a body a quarter metre above its feet).</summary>
+        public static bool InShipRoom(Vector3 feet)
+        {
+            var room = LethalWorld.ShipRoom;
+            return room != null && room.bounds.Contains(feet + Vector3.up * 0.5f);
+        }
 
         /// <summary>Everything this needs is in this game build.</summary>
         public static bool Works =>
@@ -63,6 +79,7 @@ namespace AstraLethal
         /// <summary>She picks it up: it follows <paramref name="anchor"/>, hidden, nothing may take it.</summary>
         public static void PickUp(Component item, Transform anchor)
         {
+            allowed[item] = (GrabbableNow.Get(item, true), GrabbableToEnemiesNow.Get(item, true));
             Lethal.Set(ParentObject, item, anchor);
             Lethal.Set(HasHitGround, item, false);
             Lethal.Call(EnablePhysics, item, false);
@@ -72,11 +89,25 @@ namespace AstraLethal
         }
 
         /// <summary>She drops it where she is (<paramref name="inside"/> the facility or not): it falls to
-        /// the floor and is anyone's again.</summary>
+        /// the floor and is anyone's again. As your own drop (<c>DiscardHeldObject</c>): in the ship's room
+        /// it is the ship's; in the ship but outside its room (the ramp) it rides the ship.</summary>
         public static void Drop(Component item, Vector3 at, bool inside)
         {
-            var props = Lethal.Round is object r ? PropsContainer.Get(r) : null;
-            Let(item, props, at, inside);
+            if (!inside && InShipRoom(at))
+            {
+                PutInShip(item, at);
+                return;
+            }
+            var r = Lethal.Round;
+            var hull = r != null ? ShipBounds.Get(r) : null;
+            if (!inside && hull != null && hull.bounds.Contains(at + Vector3.up * 0.5f))
+            {
+                Let(item, LethalWorld.ShipFloor, at, false);
+                var you = LethalPlayer.Local;
+                if (you != null) Lethal.Call(SetItemInElevator, you, false, true, item);
+                return;
+            }
+            Let(item, r != null ? PropsContainer.Get(r) : null, at, inside);
         }
 
         /// <summary>She puts it down in the ship, at <paramref name="at"/>: the ship's from now on.</summary>
@@ -86,6 +117,8 @@ namespace AstraLethal
             var you = LethalPlayer.Local;
             // Counted as a player's drop in the ship counts it: the round's scrap, the HUD's quota.
             if (you != null) Lethal.Call(SetItemInElevator, you, true, true, item);
+            // And the HUD's "new scrap" display, as GrabbableObject.DiscardItem does for a drop in the room.
+            if (Lethal.Rounds is object rounds) Lethal.Call(CollectNewScrapForThisRound, rounds, item);
         }
 
         static void Let(Component item, Transform parent, Vector3 at, bool inside)
@@ -109,8 +142,42 @@ namespace AstraLethal
             Lethal.Set(StartFallingPosition, item, p != null ? p.InverseTransformPoint(t.position) : t.position);
             Lethal.Set(TargetFloorPosition, item, p != null ? p.InverseTransformPoint(floor) : floor);
             Lethal.Set(FloorYRot, item, -1);
-            Lethal.Set(Grabbable, item, true);
-            Lethal.Set(GrabbableToEnemies, item, true);
+            GiveBack(item);
+        }
+
+        static void GiveBack(Component item)
+        {
+            var was = allowed.TryGetValue(item, out var a) ? a : (you: true, creatures: true);
+            allowed.Remove(item);
+            Lethal.Set(Grabbable, item, was.you);
+            Lethal.Set(GrabbableToEnemies, item, was.creatures);
+        }
+
+        static readonly FieldInfo IsHeldField = Lethal.Field(Lethal.GrabbableObject, "isHeld");
+        static readonly FieldInfo IsPocketed = Lethal.Field(Lethal.GrabbableObject, "isPocketed");
+        static readonly MethodInfo OnPlaceObject = Lethal.Method(Lethal.GrabbableObject, "OnPlaceObject", false);
+
+        /// <summary>She sets it down ON something (the Company's counter), at <paramref name="local"/> in
+        /// <paramref name="parent"/>'s space: as the game places a held item (<c>PlayerControllerB.PlaceGrabbableObject</c>).</summary>
+        public static void PlaceOn(Component item, Transform parent, Vector3 local)
+        {
+            if (item == null || parent == null) return;
+            Lethal.Call(EnablePhysics, item, true);
+            Lethal.Call(EnableItemMeshes, item, true);
+            Lethal.Set(IsHeldField, item, false);
+            Lethal.Set(IsPocketed, item, false);
+            var you = LethalPlayer.Local;
+            if (you != null) Lethal.Call(SetItemInElevator, you, false, false, item);
+            Lethal.Set(ParentObject, item, null);
+            var t = item.transform;
+            t.SetParent(parent, true);
+            Lethal.Set(StartFallingPosition, item, t.localPosition);
+            t.localPosition = local;
+            Lethal.Set(TargetFloorPosition, item, local);
+            Lethal.Set(FallTime, item, 0f);
+            Lethal.Set(IsInFactory, item, false);
+            GiveBack(item);
+            Lethal.Call(OnPlaceObject, item);
         }
     }
 }

@@ -36,8 +36,9 @@ namespace AstraLethal
         const float TakeAt = 0.6f, PickFor = 1.1f;
         /// <summary>Not drawn for this long: the job ends, seconds.</summary>
         const float UndrawnFor = 1.5f;
-        /// <summary>One piece takes at most this long, seconds: more is a way she cannot walk.</summary>
-        const float PieceFor = 180f;
+        /// <summary>One leg of the way (to a door, to the piece, to the ship) takes at most this long,
+        /// seconds: more is a way she cannot walk.</summary>
+        const float LegFor = 150f;
         public const string Bone = "rightHand";
 
         /// <summary>DoorIn: into the facility for a piece in it; DoorOut: out of it with the piece.</summary>
@@ -59,7 +60,8 @@ namespace AstraLethal
         Doors.Way door;
         bool herInside;
         Vector3 herAt;
-        float pieceSince, drawnAt, pickSince;
+        float legSince, drawnAt, pickSince;
+        Leg lastLeg;
         int carried, carriedValue;
         Transform anchor;
         HeldItem look;
@@ -103,10 +105,13 @@ namespace AstraLethal
             queue.Clear();
             if (what == What.FromYou)
             {
+                // In the ship's room what you hold is in the ship already: drop it yourself.
+                if (LethalPlayer.InShip) return Refusal.NothingThere;
                 var item = Haul.YouDrop();
                 if (item == null) return Refusal.NothingThere;
                 // You are in the middle of picking something up: the game drops it when that ends.
                 if (Haul.Held(item)) return Refusal.Busy;
+                if (Haul.InShip(item)) return Refusal.NothingThere;
                 queue.Add(item);
             }
             else
@@ -160,7 +165,7 @@ namespace AstraLethal
                 if (next == null || Haul.Held(next) || Haul.InShip(next)) continue;
                 piece = next;
                 walking = false;
-                pieceSince = Time.time;
+                legSince = Time.time;
                 // A piece on the other side of the facility's doors (the next one of all_near, after she
                 // took the last one out): through the door that leads nearest to it first.
                 leg = Scrap.InFactory(next) != herInside && Doors.Best(herAt, herInside, next.transform.position, out door)
@@ -185,6 +190,11 @@ namespace AstraLethal
             {
                 Next();
                 return Active;
+            }
+            if (leg != lastLeg)
+            {
+                lastLeg = leg;
+                legSince = Time.time;
             }
             float speed = holding ? LoadedPace / Mathf.Max(1f, Scrap.WeightOf(piece)) : Pace;
             switch (leg)
@@ -251,7 +261,13 @@ namespace AstraLethal
                 anchor = go.transform;
             }
             anchor.position = herAt + Vector3.up;
-            var item = Look.Of(piece, baked);
+            GameObject item = null;
+            try { item = Look.Of(piece, baked); }
+            catch (System.Exception e)
+            {
+                // Her hand stays empty; the piece is carried all the same.
+                PluginLog.WarnOnce("look " + piece.name, $"no look of '{piece.name}' for her hand: {e.Message}");
+            }
             if (item != null) look = astra.HoldItem(item, Bone, Vector(grip.Value, Vector3.zero), Quaternion.Euler(Vector(gripTurn.Value, Vector3.zero)));
             Haul.PickUp(piece, anchor);
             holding = true;
@@ -343,14 +359,13 @@ namespace AstraLethal
             if (LethalWorld.Now != LethalWorld.Phase.Landed)
             {
                 // The ship leaves: what is in its room stays, the rest is lost (yours too).
-                var room = LethalWorld.ShipRoom;
-                if (holding && room != null && room.bounds.Contains(herAt)) PutDownInShip();
+                if (holding && Haul.InShipRoom(herAt)) PutDownInShip();
                 Abort("failed");
                 return;
             }
             if (!LethalWorld.InGame || LethalPlayer.Dead || !LethalWorld.Alone || !acts) { Abort("stopped"); return; }
             if (Time.time - drawnAt > UndrawnFor) { Abort("stopped"); return; }
-            if (Time.time - pieceSince > PieceFor) { Abort("too_far"); return; }
+            if (Time.time - legSince > LegFor) { Abort("too_far"); return; }
             if (Threats.Near(herAt, herInside, ThreatReach).Count > 0)
             {
                 PluginLog.Info(holding ? "Astra dropped what she carried: a creature came close" : "Astra left the scrap: a creature is near");
@@ -393,6 +408,8 @@ namespace AstraLethal
 
         void End(string why, bool tell = true)
         {
+            // The piece may be gone with her hand still showing it (destroyed while she held it).
+            LetGo();
             piece = null;
             queue.Clear();
             walking = false;
