@@ -27,7 +27,8 @@ the game) her AI also:
 - waits, comes or follows when asked (`move`);
 - when you ask, in a game you host alone, presses the ship's buttons for you — the hangar door and the
   teleporter — and works the facility's secure doors, turrets, mines and spike traps with their
-  terminal codes (`ship_door`, `teleport_me`, `facility`).
+  terminal codes (`ship_door`, `teleport_me`, `facility`), and orders equipment from the
+  terminal's store with the crew's credits (`buy`).
 
 What the AI may do and what it is told is declared in `astra-gi.toml` (`[integration.link]`), with its
 schemas and her skill in `astra/`; `LethalLink.cs` answers it.

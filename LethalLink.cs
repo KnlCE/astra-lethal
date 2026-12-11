@@ -58,6 +58,7 @@ namespace AstraLethal
                 .Tool("ship_door", a => Game(() => ShipDoor(a.Str("state"))))
                 .Tool("teleport_me", _ => Game(TeleportMe))
                 .Tool("facility", a => Game(() => FacilityAct(a.Str("action"), a.Str("range"))))
+                .Tool("buy", a => Game(() => Buy(a.Str("item"), a.Num("count"))))
                 .Tool("stop_work", _ => StopWork("asked"))
                 .OnFrame(Step);
             link.StopWork += why => StopWork(why);
@@ -285,6 +286,35 @@ namespace AstraLethal
             if (o.Found == 0) return LinkResult.Refuse(LinkRefusal.UnknownTarget);
             PluginLog.Info($"Astra Link for Lethal Company: {action} ({range}): {o.Done} of {o.Found}, {o.Skipped} skipped");
             return LinkResult.Done(new LinkData().Set("found", o.Found).Set("done", o.Done).Set("skipped", o.Skipped));
+        }
+
+        // ---- the terminal's store ------------------------------------------------------------------------
+
+        static LinkResult Buy(string item, double? count)
+        {
+            int n = count.HasValue ? (int)System.Math.Round(count.Value) : 1;
+            if (n < 1 || n > Store.DropshipHold || System.Array.IndexOf(Store.Words, item) < 0) return LinkResult.Refuse(LinkRefusal.BadArgs);
+            var o = Store.Buy(item, n);
+            string outcome;
+            switch (o.Outcome)
+            {
+                case Store.Outcome.Bought: outcome = "bought"; break;
+                case Store.Outcome.NotEnoughCredits: outcome = "not_enough_credits"; break;
+                case Store.Outcome.DropshipFull: outcome = "dropship_full"; break;
+                case Store.Outcome.VehicleOnWay: outcome = "vehicle_on_way"; break;
+                case Store.Outcome.NotSold: return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+                case Store.Outcome.NoTerminal: return LinkResult.Refuse(LinkRefusal.NotInWorld);
+                default: return LinkResult.Refuse(LinkRefusal.Failed);
+            }
+            if (o.Outcome == Store.Outcome.Bought)
+                PluginLog.Info($"Astra Link for Lethal Company: bought {n} {item} for {o.Cost}, {o.CreditsLeft} credits left");
+            return LinkResult.Done(new LinkData()
+                .Set("outcome", outcome)
+                .Set("count", n)
+                .Set("cost", o.Cost)
+                .Set("percent_off", o.PercentOff)
+                .Set("credits_left", o.CreditsLeft)
+                .Set("arrives", o.Soon ? "this_landing" : "next_landing"));
         }
 
         // ---- what happens: events, the context, quiet --------------------------------------------------

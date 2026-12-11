@@ -169,6 +169,7 @@ namespace AstraLethal
             Threats.Probe();
             Ship.Probe();
             Facility.Probe();
+            Store.Probe();
         }
     }
 }

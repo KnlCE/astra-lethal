@@ -3,12 +3,13 @@
 # Run it after every game update: a renamed member does not crash the plugin, it quietly reads as its
 # default (the plugin also names every miss once in BepInEx/LogOutput.log).
 #
-# Last run: 2026-12-11, Steam build 22825947: 99/99 PASS.
+# Last run: 2026-12-11, Steam build 22825947: 106/106 PASS.
 #
 # Not covered by the tool (it checks fields, properties and parameterless methods only), so check
 # them by hand after an update (ILSpy):
 #   InteractTrigger.Interact(Transform)
 #   ManualCameraRenderer.SwitchRadarTargetAndSync(Int32)
+#   Terminal.SyncGroupCreditsClientRpc(Int32, Int32)
 #
 # Type                      Member                              Kind      ExpectedType
 EnemyAI                     -                                   type      -
@@ -110,3 +111,10 @@ EnemyAI                     isEnemyDead                         instance  Boolea
 EnemyAI                     isOutside                           instance  Boolean
 EnemyType                   enemyName                           instance  String
 TerminalAccessibleObject    CallFunctionFromTerminal            method0   Void
+ItemDropship                -                                   type      -
+Terminal                    buyableItemsList                    instance  object
+Terminal                    itemSalesPercentages                instance  object
+Terminal                    orderedItemsFromTerminal            instance  object
+Terminal                    numberOfItemsInDropship             instance  Int32
+Terminal                    vehicleInDropship                   instance  Boolean
+Item                        creditsWorth                        instance  Int32

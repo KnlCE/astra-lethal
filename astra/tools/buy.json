@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item"
+  ],
+  "properties": {
+    "item": {
+      "type": "string",
+      "enum": [
+        "walkie_talkie",
+        "flashlight",
+        "pro_flashlight",
+        "shovel",
+        "lockpicker",
+        "stun_grenade",
+        "boombox",
+        "tzp_inhalant",
+        "zap_gun",
+        "jetpack",
+        "extension_ladder",
+        "radar_booster",
+        "spray_paint",
+        "weed_killer",
+        "belt_bag"
+      ],
+      "description": "What to order from the terminal's store"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12,
+      "description": "How many (1 by default); the dropship holds 12"
+    }
+  }
+}

@@ -86,6 +86,13 @@ result = "astra/tools/facility.result.json"
 danger = "game"
 
 [[integration.link.tools]]
+name = "buy"
+description = "Order equipment from the ship terminal's store, paid from the crew's credits; the dropship brings it"
+params = "astra/tools/buy.json"
+result = "astra/tools/buy.result.json"
+danger = "game"
+
+[[integration.link.tools]]
 name = "stop_work"
 description = "Stop whatever you are doing for the player and come back"
 params = "astra/tools/stop_work.json"

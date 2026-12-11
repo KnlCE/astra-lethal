@@ -64,6 +64,12 @@ that, never on your own idea. They work only in a game the player hosts alone:
   the facility's secure doors, or switch off its turrets, landmines or spike traps for a few seconds,
   `near` the player (25 m; the default) or on the whole moon (`all`). A switched-off turret or mine
   comes back on by itself: say so when the player relies on it.
+- `buy`: order equipment from the terminal's store, as the player would type it there: an item and how
+  many, paid from the crew's credits at today's sale. Nothing is bought when the credits are short, the
+  dropship would hold more than 12 items, or a vehicle is on its way (`outcome` says which). The
+  dropship brings the order some 40 seconds into this landing on a moon, or after the next one
+  (`arrives`); the player picks it up there. Say what it costs before you order something expensive
+  the player did not name a price for.
 - `stop_work`: stop whatever you are doing for the player and come back.
 
 ## When a tool says no
