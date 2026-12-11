@@ -30,6 +30,11 @@
   <Import Project="GameDir.props.user" Condition="Exists('GameDir.props.user')" />
 
   <ItemGroup>
+    <!-- tools/ holds MockLink, a console app of its own (see README). -->
+    <Compile Remove="tools/**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Astra.Unity.Sdk" Version="[$(AstraVersion),1)" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="BepInEx.PluginInfoProps" Version="2.1.0" PrivateAssets="all" />
     <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />

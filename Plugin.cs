@@ -65,7 +65,8 @@ namespace AstraLethal
                     .Set("in_ship", LethalPlayer.IsInHangarShipRoom.Get(p))
                     .Set("crouching", LethalPlayer.IsCrouching.Get(p))
                     .Set("ladder", LethalPlayer.IsClimbingLadder.Get(p))
-                    .Set("underwater", LethalPlayer.IsUnderwater.Get(p));
+                    .Set("underwater", LethalPlayer.IsUnderwater.Get(p))
+                    .Set("carrying", carry.Holding);
             });
             Logger.LogInfo("Astra is coming along on the job");
         }

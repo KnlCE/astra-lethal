@@ -26,15 +26,21 @@ namespace AstraLethal
 
         /// <summary>A dangerous creature this close to her: she drops it and goes back to you, metres.</summary>
         public const float ThreatReach = 8f;
-        /// <summary>Her walk with nothing heavy, metres a second (yours is about 4.6).</summary>
-        const float Pace = 4f;
+        /// <summary>Her walk to a piece, metres a second (yours is about 4.6).</summary>
+        const float Pace = 3.5f;
+        /// <summary>Her walk with a piece of weight 1 (nothing), metres a second; a heavy piece slows it as
+        /// it slows you (the game's weight: 1.5 is 52 lb). Her carry clip keeps up to about this.</summary>
+        const float LoadedPace = 2.2f;
+        /// <summary>Reaching down for a piece (the pack's <c>lc_pick_up</c>): it leaves the floor this long
+        /// in, and she walks on at the end, seconds.</summary>
+        const float TakeAt = 0.6f, PickFor = 1.1f;
         /// <summary>Not drawn for this long: the job ends, seconds.</summary>
         const float UndrawnFor = 1.5f;
         /// <summary>One piece takes at most this long, seconds: more is a way she cannot walk.</summary>
         const float PieceFor = 180f;
         public const string Bone = "rightHand";
 
-        enum Leg { ToPiece, ToDoor, ToShip }
+        enum Leg { ToPiece, Picking, ToDoor, ToShip }
 
         readonly GameIntegration astra;
         readonly ConfigEntry<string> grip, gripTurn;
@@ -52,7 +58,7 @@ namespace AstraLethal
         Doors.Way door;
         bool herInside;
         Vector3 herAt;
-        float pieceSince, drawnAt;
+        float pieceSince, drawnAt, pickSince;
         int carried, carriedValue;
         Transform anchor;
         HeldItem look;
@@ -71,6 +77,9 @@ namespace AstraLethal
         }
 
         public bool Active => piece != null;
+
+        /// <summary>A piece is in her hands now (the pack's <c>carrying</c>).</summary>
+        public bool Holding => holding;
 
         /// <summary>Pieces in the ship so far, and what they are worth.</summary>
         public int Carried => carried;
@@ -165,12 +174,22 @@ namespace AstraLethal
             var her = f.Her;
             if (!her.Placed) return true;
             herAt = her.Position;
-            // A heavy piece slows her as it slows you (the game's weight: 1 is nothing, 1.5 is 52 lb).
-            float speed = holding ? Pace / Mathf.Max(1f, Scrap.WeightOf(piece)) : Pace;
+            float speed = LoadedPace / Mathf.Max(1f, Scrap.WeightOf(piece));
             switch (leg)
             {
                 case Leg.ToPiece:
-                    if (Walk(f, piece.transform.position, Pace)) PickUp();
+                    if (Walk(f, piece.transform.position, Pace))
+                    {
+                        leg = Leg.Picking;
+                        pickSince = Time.time;
+                        f.Cues.Trigger("pick_up");
+                    }
+                    break;
+                case Leg.Picking:
+                    f.Hold(piece.transform.position);
+                    float t = Time.time - pickSince;
+                    if (!holding && t >= TakeAt) PickUp();
+                    if (holding && t >= PickFor) ToShip();
                     break;
                 case Leg.ToDoor:
                     if (Walk(f, door.Door, speed))
@@ -194,7 +213,6 @@ namespace AstraLethal
                     break;
             }
             if (holding) Hold(f);
-            f.Params.Set("carrying", holding);
             return true;
         }
 
@@ -211,7 +229,6 @@ namespace AstraLethal
             if (item != null) look = astra.HoldItem(item, Bone, Vector(grip.Value, Vector3.zero), Quaternion.Euler(Vector(gripTurn.Value, Vector3.zero)));
             Haul.PickUp(piece, anchor);
             holding = true;
-            ToShip();
         }
 
         /// <summary>To the ship: through the facility's best door first, when she is in it.</summary>

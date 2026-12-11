@@ -70,6 +70,19 @@ tools/make-astra-gi.sh
 tools/make-astra-gi.sh` packs against it. To build against a local, unreleased Astra SDK, put its
 package into `nuget-local/` (the `astra-local` source in `nuget.config`).
 
+## Try Link in the game before a release
+
+Astra gives Link only to an integration of its signed catalogue, and a Play without Link removes a
+link file an earlier Play left. To try an unreleased build, `tools/MockLink` (a copy of astra-repo's,
+the same in every game) stands in for Astra's Link socket and is never softer than it:
+
+1. In Astra, press Play for Lethal Company once (it writes the bridge's port and token into the
+   game's profile), then close the game.
+2. `dotnet run --project tools/MockLink -- --profile <the game's Astra profile>` and leave it running.
+3. Start the game from Steam with the profile's BepInEx:
+   `steam.exe -applaunch 1966720 --doorstop-enabled true --doorstop-target-assembly "<profile>/BepInEx/core/BepInEx.Preloader.dll"`.
+4. In MockLink: `call get_status`, `call carry_to_ship what=from_me`, `turn`, `call stop_work`…
+
 ## Install (by hand, until the Astra marketplace installs it)
 
 Copy `bin/Release/*/AstraLethal.dll` and `astra-item.json` into

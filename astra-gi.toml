@@ -140,6 +140,16 @@ name = "goal_reached"
 data = "astra/events/goal_reached.json"
 speaks = true
 
+# Her game pack (AstraPlugins spec/games/manifest.md §2.7): animpack.toml alone, our own text. Every
+# row plays one of the engine's compiled-in game moves (builtin:nayu-anims/...), so the release carries
+# no clip (animpack/LICENSES.md). The [[files]] row below hands it to the companion.
+[[integration.content]]
+path = "packs/astra.lethal-company-actions.astrapack"
+kind = "animations"
+title = "Lethal Company: carrying scrap"
+credit = "mihailinl"
+licence = "MIT"
+
 [target]                           # which game
 steam_appid = 1966720
 exe = "Lethal Company.exe"         # relative to the game folder
@@ -154,6 +164,12 @@ to = "${profile}/BepInEx/core/"
 [[files]]
 from = "BepInEx/plugins/**"        # the foundation (Astra/) AND this integration (AstraLethal/)
 to = "${profile}/BepInEx/plugins/"
+
+# Into the companion's inbox (<companion user root>/inbox/packs/astra.lethal-company/): she imports her
+# game pack from there and deletes the file; uninstalling the integration takes the pack away again.
+[[files]]
+from = "packs/**"
+to = "${astra_pack_inbox}/"
 
 # Beside the game's exe — the only files that touch the game folder. Each one is on the consent
 # sheet, pinned by its digest, backed up if it replaces a game file and restored on uninstall.

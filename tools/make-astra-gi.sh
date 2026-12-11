@@ -59,8 +59,26 @@ cp licenses/astra-foundation-LICENSE.txt "$OUT/licenses/astra-foundation-LICENSE
 cp astra-gi.toml "$OUT/astra-gi.toml"
 # Astra Link's schemas and skill, which [integration.link] in astra-gi.toml names.
 cp -r astra "$OUT/astra"
+# Her game pack (animpack.toml only: it plays the engine's compiled-in game moves), which the
+# ${astra_pack_inbox} row of astra-gi.toml hands to the companion.
+mkdir -p "$OUT/packs"
+PYA=$(command -v python3 >/dev/null && python3 -c 'pass' 2>/dev/null && echo python3 || echo py)
+"$PYA" -I tools/make-animpack.py "$OUT/packs/astra.lethal-company-actions.astrapack"
 
 rm -f astra-gi.zip
-( cd "$OUT" && zip -qr - . ) > astra-gi.zip
+if command -v zip >/dev/null; then
+  ( cd "$OUT" && zip -qr - . ) > astra-gi.zip
+else
+  # No zip (Git Bash on Windows): Python's zipfile, the same layout.
+  "$PYA" - "$OUT" astra-gi.zip <<'PYEOF'
+import os, sys, zipfile
+root, out = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for d, _, files in sorted(os.walk(root)):
+        for f in sorted(files):
+            p = os.path.join(d, f)
+            z.write(p, os.path.relpath(p, root).replace(os.sep, "/"))
+PYEOF
+fi
 echo "wrote $(pwd)/astra-gi.zip:"
 unzip -l astra-gi.zip
