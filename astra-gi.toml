@@ -8,6 +8,11 @@ authors = ["mihailinl"]
 license = "MIT"
 repo = "https://github.com/mihailinl/astra-lethal"
 
+# What she does in the game, for the catalogue's page (one line per language, at most 600 characters).
+[integration.description]
+en = 'Follows you, and on request carries scrap to the ship, from your hands or the floor nearby, so it counts to quota. At the Company she puts scrap on the counter: just enough for the quota, or all of it. She brings gear from the ship, works the door and teleporter, turns off turrets and mines, and tells you the hours until the ship leaves, where scrap and monsters are and what to sell. In Games turn on "AI may act"; carrying, selling and the buttons also need "She may act in the game", only when you play alone.'
+ru = "Ходит за тобой, а по просьбе уносит лут в корабль — из рук или с пола рядом, — и он идёт в квоту. На Компании выкладывает лут на стойку: ровно под квоту или весь. Приносит снаряжение из корабля, жмёт шлюз и телепорт, отключает турели и мины, скажет, сколько часов до отлёта, где лут и монстры и что продать под квоту. Включи в «Играх» «ИИ может действовать»; перенос, продажа и кнопки — ещё «Она может действовать в игре», только в одиночной игре."
+
 # The mod loader's proxy this places in the game's folder (the [[files]] row for winhttp.dll below).
 [integration.loader]
 proxies = ["winhttp.dll"]
