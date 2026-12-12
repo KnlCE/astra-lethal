@@ -64,6 +64,7 @@ namespace AstraLethal
         readonly List<Component> queue = new List<Component>();
         readonly List<Vector3> corners = new List<Vector3>();
         readonly Walker walker = new Walker();
+        readonly Feet feet = new Feet();
         readonly List<Mesh> baked = new List<Mesh>();
 
         Component piece;
@@ -327,6 +328,7 @@ namespace AstraLethal
         void Cross(Her her)
         {
             her.Position = door.Beyond;
+            feet.Reset();
             herAt = door.Beyond;
             herInside = !herInside;
             walking = false;
@@ -495,7 +497,7 @@ namespace AstraLethal
                 else walker.Set(corners);
             }
             if (blind) return Unseen(f, to, speed);
-            if (!walker.Step(f, speed)) return false;
+            if (!feet.Step(f, walker, speed)) return false;
             walking = false;
             return true;
         }
@@ -530,15 +532,15 @@ namespace AstraLethal
             var dir = d > 1e-3f ? flat / d : her.Facing;
             if (d <= LastMetres && Sight.Clear(her.Position, to))
             {
-                Walker.Place(f, her.Position + dir * Mathf.Min(d, speed * f.DeltaTime), dir);
+                feet.Place(f, her.Position + dir * Mathf.Min(d, speed * f.DeltaTime), dir);
                 return false;
             }
             if (Sight.Seen(her.Position))
             {
                 var next = her.Position + dir * Mathf.Min(d, speed * f.DeltaTime);
                 if (Sight.Clear(her.Position, her.Position + dir) && f.GroundBelow(next + Vector3.up * Walker.MaxStepUp, Walker.MaxStepUp + 1f, out _))
-                    Walker.Place(f, next, dir);
-                else Walker.Place(f, her.Position, dir);
+                    feet.Place(f, next, dir);
+                else feet.Place(f, her.Position, dir);
                 return false;
             }
             if (Sight.HiddenSpotNear(to, out var spot))
@@ -546,17 +548,18 @@ namespace AstraLethal
                 PluginLog.Info($"carry: out of your sight she comes out at {Fmt(spot)}, {Vector3.Distance(spot, to):0.0} m from the goal ({leg})");
                 her.Position = spot;
                 her.Airborne = false;
+                feet.Reset();
                 herAt = spot;
                 return false;
             }
             if (!Sight.Seen(to))
             {
                 PluginLog.Info($"carry: out of your sight she comes out at the goal {Fmt(to)} ({leg})");
-                Walker.Place(f, to, dir);
+                feet.Put(f, to, dir);
                 herAt = her.Position;
                 return true;
             }
-            Walker.Place(f, her.Position, dir);
+            feet.Place(f, her.Position, dir);
             return false;
         }
 

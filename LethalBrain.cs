@@ -36,6 +36,7 @@ namespace AstraLethal
         // Up into the ship by its open side (Boarding).
         readonly List<Vector3> corners = new List<Vector3>();
         readonly Walker walker = new Walker();
+        readonly Feet feet = new Feet();
         bool boarding;
         float replanAt;
 
@@ -119,7 +120,7 @@ namespace AstraLethal
                 walker.Set(corners);
                 boarding = true;
             }
-            if (Flat(player.Feet - her.Position) <= ArriveDistance || walker.Step(f, WalkSpeed)) boarding = false;
+            if (Flat(player.Feet - her.Position) <= ArriveDistance || feet.Step(f, walker, WalkSpeed)) boarding = false;
             return true;
         }
 
