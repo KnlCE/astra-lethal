@@ -73,6 +73,9 @@ namespace AstraLethal
         Vector3 goal;
         Vector3 walkingTo;
         bool walking;
+        /// <summary>The mesh has no way to where she walks now (<see cref="Unseen"/>), and the log said so
+        /// for this leg.</summary>
+        bool blind, toldNoWay;
         Doors.Way door;
         bool herInside;
         Vector3 herAt;
@@ -262,6 +265,7 @@ namespace AstraLethal
             {
                 lastLeg = leg;
                 legSince = Time.time;
+                toldNoWay = false;
             }
             float speed = holding ? LoadedPace / Mathf.Max(1f, Scrap.WeightOf(piece)) : Pace;
             switch (leg)
@@ -473,23 +477,87 @@ namespace AstraLethal
             var her = f.Her;
             if (!walking || (walkingTo - to).sqrMagnitude > 1f)
             {
-                if (!NavPath.Find(her.Position, to, corners, Way))
-                {
-                    // Once per moon and leg kind, with the mesh's own reason (which agent, how far off it the ends are).
-                    PluginLog.WarnOnce("no way " + LethalWorld.Moon + " " + leg,
-                        $"no NavMesh way on {LethalWorld.Moon} ({leg}, she is {(herInside ? "inside" : "outside")}): she walks a straight line. {NavPath.Explain(her.Position, to, Way)}; nearest mesh to her {Nearest(her.Position)}, to the goal {Nearest(to)}");
-                    Survey();
-                    corners.Clear();
-                    corners.Add(her.Position);
-                    corners.Add(to);
-                }
-                walker.Set(corners);
                 walkingTo = to;
                 walking = true;
+                blind = !Plan(her.Position, to);
+                if (blind)
+                {
+                    walker.Clear();
+                    // Once per leg, with where she and the goal are and the mesh's own reason (which agent,
+                    // how far off it the ends are): once per moon hid the second one (live check 2026-12-12).
+                    if (!toldNoWay)
+                    {
+                        toldNoWay = true;
+                        PluginLog.Warn($"no NavMesh way on {LethalWorld.Moon} ({leg}, she is {(herInside ? "inside" : "outside")}, you {(LethalPlayer.Inside ? "inside" : LethalPlayer.InShip ? "in the ship" : "outside")}) from {Fmt(her.Position)} to {Fmt(to)}: she goes where you do not see her. {NavPath.Explain(her.Position, to, Way)}; nearest mesh to her {Nearest(her.Position)}, to the goal {Nearest(to)}");
+                    }
+                    Survey();
+                }
+                else walker.Set(corners);
             }
+            if (blind) return Unseen(f, to, speed);
             if (!walker.Step(f, speed)) return false;
             walking = false;
             return true;
+        }
+
+        /// <summary>The way from <paramref name="from"/> to <paramref name="to"/> into <see cref="corners"/>:
+        /// by the ship's open side when one end is in its room (<see cref="Boarding"/>), else the mesh's.</summary>
+        bool Plan(Vector3 from, Vector3 to)
+        {
+            bool found = Boarding.Plan(from, to, corners, out bool aboard);
+            return aboard ? found : NavPath.Find(from, to, corners, Way);
+        }
+
+        /// <summary>This near the goal (flat), with no more than <see cref="ReachUp"/> between the heights,
+        /// she is there without a way, metres.</summary>
+        const float Reach = 1.2f, ReachUp = 2.5f;
+        /// <summary>No farther than this, with a clear line, she walks straight to the goal, metres.</summary>
+        const float LastMetres = 6f;
+
+        /// <summary>
+        /// One frame with no way on the mesh: never through a wall. Near the goal with a clear line she walks
+        /// to it; where you see her she walks on while the line ahead is clear, else waits turned to it; out of
+        /// your sight she comes out at a spot by the goal that you do not see either (and walks the rest), or
+        /// at the goal itself when you do not see it. True once she is there.
+        /// </summary>
+        bool Unseen(FrameContext f, Vector3 to, float speed)
+        {
+            var her = f.Her;
+            var flat = to - her.Position;
+            flat.y = 0;
+            float d = flat.magnitude;
+            if (d <= Reach && Mathf.Abs(to.y - her.Position.y) <= ReachUp) return true;
+            var dir = d > 1e-3f ? flat / d : her.Facing;
+            if (d <= LastMetres && Sight.Clear(her.Position, to))
+            {
+                Walker.Place(f, her.Position + dir * Mathf.Min(d, speed * f.DeltaTime), dir);
+                return false;
+            }
+            if (Sight.Seen(her.Position))
+            {
+                var next = her.Position + dir * Mathf.Min(d, speed * f.DeltaTime);
+                if (Sight.Clear(her.Position, her.Position + dir) && f.GroundBelow(next + Vector3.up * Walker.MaxStepUp, Walker.MaxStepUp + 1f, out _))
+                    Walker.Place(f, next, dir);
+                else Walker.Place(f, her.Position, dir);
+                return false;
+            }
+            if (Sight.HiddenSpotNear(to, out var spot))
+            {
+                PluginLog.Info($"carry: out of your sight she comes out at {Fmt(spot)}, {Vector3.Distance(spot, to):0.0} m from the goal ({leg})");
+                her.Position = spot;
+                her.Airborne = false;
+                herAt = spot;
+                return false;
+            }
+            if (!Sight.Seen(to))
+            {
+                PluginLog.Info($"carry: out of your sight she comes out at the goal {Fmt(to)} ({leg})");
+                Walker.Place(f, to, dir);
+                herAt = her.Position;
+                return true;
+            }
+            Walker.Place(f, her.Position, dir);
+            return false;
         }
 
         /// <summary>The nearest point of any mesh within 100 m, for a log: how far, and how far above or below.</summary>

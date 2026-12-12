@@ -8,7 +8,7 @@ namespace AstraLethal
     /// <summary>
     /// The ship's own buttons, pressed for you the way you would press them: the hangar door's open and
     /// close buttons and the teleporter's button are the game's <c>InteractTrigger</c>s, found by what
-    /// their press calls (<c>HangarShipDoor.SetDoorOpen</c> / <c>SetDoorClosed</c>,
+    /// their press calls (<c>HangarShipDoor.PlayDoorAnimation(closed)</c>,
     /// <c>ShipTeleporter.PressTeleportButtonOnLocalClient</c>), and pressed with
     /// <c>InteractTrigger.Interact(your employee)</c>, which keeps every rule the game has for the button
     /// (powered, cooling down, the door's hydraulics).
@@ -29,9 +29,12 @@ namespace AstraLethal
         static readonly Member<Transform> TargetTransform = TransformAndName.Member<Transform>("transform");
         static readonly MethodInfo SwitchRadarTargetAndSync = Lethal.Method(ManualCameraRenderer, "SwitchRadarTargetAndSync", false, typeof(int));
 
+        static readonly Member<string> HoverTip = Lethal.InteractTrigger.Member<string>("hoverTip");
+
         /// <summary>The button whose press calls <paramref name="method"/> on a <paramref name="target"/>
-        /// object (its persistent listeners) — on <paramref name="only"/> when given — or null.</summary>
-        static Component Button(GameType target, string method, Object only = null)
+        /// object (its persistent listeners) — on <paramref name="only"/> when given, with the bool
+        /// argument <paramref name="arg"/> when given — or null.</summary>
+        static Component Button(GameType target, string method, Object only = null, bool? arg = null)
         {
             var targetType = target.ClrType;
             if (targetType == null) return null;
@@ -43,11 +46,34 @@ namespace AstraLethal
                 for (int i = 0; i < e.GetPersistentEventCount(); i++)
                 {
                     var t = e.GetPersistentTarget(i);
-                    if (t != null && targetType.IsInstanceOfType(t) && e.GetPersistentMethodName(i) == method &&
-                        (only == null || t == only)) return c;
+                    if (t == null || !targetType.IsInstanceOfType(t) || e.GetPersistentMethodName(i) != method) continue;
+                    if (only != null && t != only) continue;
+                    if (arg is bool want && !ArgumentIs(e, i, c, want)) continue;
+                    return c;
                 }
             }
             return null;
+        }
+
+        static readonly FieldInfo PersistentCalls = typeof(UnityEventBase).GetField("m_PersistentCalls", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        /// <summary>Whether the <paramref name="index"/>th persistent call of <paramref name="e"/> passes
+        /// <paramref name="want"/>: its bool argument (Unity keeps it in <c>m_PersistentCalls</c>, not in
+        /// the public API), else the button's hover tip ("Close door" / "Open door").</summary>
+        static bool ArgumentIs(UnityEventBase e, int index, Component button, bool want)
+        {
+            try
+            {
+                const BindingFlags Own = BindingFlags.NonPublic | BindingFlags.Instance;
+                var group = PersistentCalls?.GetValue(e);
+                var calls = group?.GetType().GetField("m_Calls", Own)?.GetValue(group) as System.Collections.IList;
+                var call = calls != null && index < calls.Count ? calls[index] : null;
+                var args = call?.GetType().GetField("m_Arguments", Own)?.GetValue(call);
+                if (args?.GetType().GetField("m_BoolArgument", Own)?.GetValue(args) is bool b) return b == want;
+            }
+            catch (System.Exception) { }
+            var tip = (HoverTip.Get(button) ?? "").ToLowerInvariant();
+            return tip.Contains(want ? "close" : "open");
         }
 
         /// <summary>Press <paramref name="button"/> as your employee would. False: no button, it is not
@@ -68,10 +94,13 @@ namespace AstraLethal
         {
             if (LethalWorld.Now != LethalWorld.Phase.Landed) return DoorResult.NotLanded;
             if (LethalWorld.HangarClosed == close) return DoorResult.Already;
-            var button = Button(Lethal.HangarShipDoor, close ? "SetDoorClosed" : "SetDoorOpen");
+            // The buttons play the door's animation (PlayDoorAnimation(closed)), which then calls SetDoorClosed
+            // or SetDoorOpen (build 22825947); a build whose buttons call those directly is taken too.
+            var button = Button(Lethal.HangarShipDoor, close ? "SetDoorClosed" : "SetDoorOpen")
+                ?? Button(Lethal.HangarShipDoor, "PlayDoorAnimation", arg: close);
             if (button == null)
             {
-                PluginLog.WarnOnce("door button " + close, $"no hangar door button that calls HangarShipDoor.{(close ? "SetDoorClosed" : "SetDoorOpen")} was found");
+                PluginLog.WarnOnce("door button " + close, $"no hangar door button that calls HangarShipDoor.PlayDoorAnimation({(close ? "true" : "false")}) or {(close ? "SetDoorClosed" : "SetDoorOpen")} was found");
                 return DoorResult.NoButton;
             }
             return Press(button) ? DoorResult.Done : DoorResult.Refused;

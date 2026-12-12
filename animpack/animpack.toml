@@ -22,6 +22,7 @@ games   = ["astra.lethal-company"]
 [parameters]
 speed    = { type = "float", default = 0.0, body_relative = true }
 carrying = { type = "bool", default = false }
+airborne = { type = "bool", default = false }
 
 # ── Clips ─────────────────────────────────────────────────────────────────────
 # Quaternius, Universal Animation Library 2 (CC0), compiled into the engine: the reach down, the carry.
@@ -49,6 +50,10 @@ to = "@default"
 when = ["speed > 0.4"]
 to   = "@default"
 cut  = true
+[[states.lc_pick_up.transitions]]
+when = ["airborne"]
+to   = "@default"
+cut  = true
 
 [[any]]
 id = "lc-pick-up"
@@ -70,9 +75,14 @@ to   = "@default"
 [[states.lc_carry.transitions]]
 when = ["!carrying"]
 to   = "@default"
+# Off the ground: back to her default set, whose own edge plays the fall (its `air`); the any-rule
+# below waits for her to land (the games coordinator, 2026-12-12: lc_carry held her through a fall).
+[[states.lc_carry.transitions]]
+when = ["airborne"]
+to   = "@default"
 
 [[any]]
 id     = "lc-carry"
-when   = ["carrying", "speed > 0.15"]
+when   = ["carrying", "speed > 0.15", "!airborne"]
 to     = "lc_carry"
 except = ["lc_pick_up"]

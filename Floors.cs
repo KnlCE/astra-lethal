@@ -8,19 +8,29 @@ namespace AstraLethal
     /// (<c>collidersAndRoomMaskAndDefault</c>) may leave out the layer of a floor you walk on (in the live
     /// check of 2026-12-11 she fell through the ship's floor over and over, and her follower put her
     /// back each time): the layer under your feet is added to her ground, and the log says which.
+    /// Only a layer your own body collides with is a floor: the game keeps invisible boxes that are
+    /// not triggers (its scan nodes, line-of-sight blockers, ladder zones) on layers the player walks
+    /// through, and in the live check of 2026-12-12 she stood on top of them.
     /// </summary>
     static class Floors
     {
         static readonly HashSet<int> added = new HashSet<int>();
         static int extra;
         static int notFloors = -1;
+        static int solidFor = -1, solid;
 
         /// <summary>The layers to add to the game's mask: those of the floors you stood on.</summary>
         public static int Extra(Transform you, int mask)
         {
             if (you == null) return extra;
             if (notFloors == -1) notFloors = Layers("Player", "PlayerRagdoll", "Props", "Enemies", "PhysicsObject", "Ignore Raycast", "UI");
-            if (Physics.Raycast(you.position + Vector3.up * 0.5f, Vector3.down, out var hit, 1.2f, ~notFloors, QueryTriggerInteraction.Ignore))
+            int body = you.gameObject.layer;
+            if (body != solidFor)
+            {
+                solidFor = body;
+                solid = Solid(body);
+            }
+            if (Physics.Raycast(you.position + Vector3.up * 0.5f, Vector3.down, out var hit, 1.2f, solid & ~notFloors, QueryTriggerInteraction.Ignore))
             {
                 int layer = hit.collider.gameObject.layer;
                 if ((mask & (1 << layer)) == 0 && added.Add(layer))
@@ -30,6 +40,15 @@ namespace AstraLethal
                 }
             }
             return extra;
+        }
+
+        /// <summary>The layers a body on <paramref name="layer"/> collides with (the physics settings' matrix).</summary>
+        static int Solid(int layer)
+        {
+            int m = 0;
+            for (int l = 0; l < 32; l++)
+                if (!Physics.GetIgnoreLayerCollision(layer, l)) m |= 1 << l;
+            return m;
         }
 
         static int Layers(params string[] names)

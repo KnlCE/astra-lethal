@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Astra.Repo.Shared;
 using Astra.Sdk;
 using UnityEngine;
 
@@ -15,6 +17,9 @@ namespace AstraLethal
         const float ArriveDistance = 1.6f;
         /// <summary>Her pace walking up to you, metres a second.</summary>
         const float WalkSpeed = 3f;
+        /// <summary>You in the ship, she on the ground this near it: she comes up into it by its open side,
+        /// metres.</summary>
+        const float BoardFrom = 30f;
 
         readonly Orders orders;
         readonly Carry carry;
@@ -22,6 +27,17 @@ namespace AstraLethal
         Vector3 shipWas;
         Quaternion shipTurnWas = Quaternion.identity;
         bool shipKnown;
+        // The ship carried her this frame, to here: what she moved beyond that is her own walk.
+        bool riding;
+        Vector3 carriedTo;
+        // One run of the ship's motion (landing or leaving), for the log: since when, how far, how fast.
+        float shipMovingSince = -1f, shipStillSince, shipTop, shipPath;
+        LethalWorld.Phase shipMovedIn;
+        // Up into the ship by its open side (Boarding).
+        readonly List<Vector3> corners = new List<Vector3>();
+        readonly Walker walker = new Walker();
+        bool boarding;
+        float replanAt;
 
         public LethalBrain(Orders orders, Carry carry)
         {
@@ -35,6 +51,15 @@ namespace AstraLethal
             Ride(f);
             // Carrying for you is all she does while she does it.
             if (!carry.Step(f)) Decide(f);
+            if (riding)
+            {
+                // The foundation measures her speed by how far she moved in the world, so the ship's own
+                // motion made her run on the spot (live check 2026-12-12): her speed is her walk on its floor.
+                var own = f.Her.Position - carriedTo;
+                own.y = 0;
+                f.Params.Set("speed", f.DeltaTime > 0f ? own.magnitude / f.DeltaTime : 0f);
+                f.Her.Airborne = false;
+            }
             orders.HerPlaced = f.Her.Placed;
             orders.HerPosition = f.Her.Position;
         }
@@ -64,7 +89,38 @@ namespace AstraLethal
                     if (orders.ComeExpired || WalkUp(f, player)) orders.Arrived();
                     return;
             }
+            if (Board(f, player)) return;
             f.Default.Step(f);
+        }
+
+        /// <summary>
+        /// You are in the landed ship and she is on the ground near it: she walks up into it by its open side
+        /// (<see cref="Boarding"/>), as the follower knows no floor off the moon's mesh (in the live check of
+        /// 2026-12-12 she paced the ground under the ship). True while it moves her.
+        /// </summary>
+        bool Board(FrameContext f, PlayerInfo player)
+        {
+            var her = f.Her;
+            var room = LethalWorld.ShipRoom;
+            if (!LethalPlayer.InShip || LethalWorld.Now != LethalWorld.Phase.Landed || room == null ||
+                Haul.InShipRoom(her.Position) || Flat(room.bounds.center - her.Position) > BoardFrom)
+            {
+                boarding = false;
+                return false;
+            }
+            if (!boarding || Time.time >= replanAt)
+            {
+                replanAt = Time.time + 1f;
+                if (!Boarding.Plan(her.Position, player.Feet, corners, out _))
+                {
+                    boarding = false;
+                    return false;
+                }
+                walker.Set(corners);
+                boarding = true;
+            }
+            if (Flat(player.Feet - her.Position) <= ArriveDistance || walker.Step(f, WalkSpeed)) boarding = false;
+            return true;
         }
 
         /// <summary>
@@ -108,6 +164,8 @@ namespace AstraLethal
                 return;
             }
             var her = f.Her;
+            riding = false;
+            if (shipKnown) Measure(ship.position - shipWas, f.DeltaTime);
             if (shipKnown && her.Placed && (ship.position != shipWas || ship.rotation != shipTurnWas))
             {
                 var local = Quaternion.Inverse(shipTurnWas) * (her.Position - shipWas);
@@ -117,11 +175,40 @@ namespace AstraLethal
                 {
                     her.Position = now;
                     her.Facing = ship.rotation * Quaternion.Inverse(shipTurnWas) * her.Facing;
+                    riding = true;
+                    carriedTo = now;
                 }
             }
             shipWas = ship.position;
             shipTurnWas = ship.rotation;
             shipKnown = true;
+        }
+
+        /// <summary>
+        /// The ship's motion, for the log once a run of it ends (still for a second): how long it moved,
+        /// how far, its top and mean speed. The games coordinator asked for these (2026-12-12) to carry her
+        /// hair and clothes with a moving floor in the engine.
+        /// </summary>
+        void Measure(Vector3 moved, float dt)
+        {
+            float m = moved.magnitude;
+            if (m > 1e-4f)
+            {
+                if (shipMovingSince < 0f)
+                {
+                    shipMovingSince = Time.time;
+                    shipTop = shipPath = 0f;
+                    shipMovedIn = LethalWorld.Now;
+                }
+                shipPath += m;
+                if (dt > 0f) shipTop = Mathf.Max(shipTop, m / dt);
+                shipStillSince = Time.time;
+                return;
+            }
+            if (shipMovingSince < 0f || Time.time - shipStillSince < 1f) return;
+            float took = shipStillSince - shipMovingSince;
+            PluginLog.Info($"ship: it moved {took:0.0} s ({shipMovedIn}), {shipPath:0} m, top {shipTop:0.0} m/s, mean {(took > 0f ? shipPath / took : 0f):0.0} m/s");
+            shipMovingSince = -1f;
         }
 
         static float Flat(Vector3 v) => new Vector3(v.x, 0, v.z).magnitude;
