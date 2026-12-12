@@ -532,14 +532,14 @@ namespace AstraLethal
             var dir = d > 1e-3f ? flat / d : her.Facing;
             if (d <= LastMetres && Sight.Clear(her.Position, to))
             {
-                feet.Place(f, her.Position + dir * Mathf.Min(d, speed * f.DeltaTime), dir);
+                feet.StepTo(f, to, speed);
                 return false;
             }
             if (Sight.Seen(her.Position))
             {
                 var next = her.Position + dir * Mathf.Min(d, speed * f.DeltaTime);
                 if (Sight.Clear(her.Position, her.Position + dir) && f.GroundBelow(next + Vector3.up * Walker.MaxStepUp, Walker.MaxStepUp + 1f, out _))
-                    feet.Place(f, next, dir);
+                    feet.StepTo(f, to, speed);
                 else feet.Place(f, her.Position, dir);
                 return false;
             }

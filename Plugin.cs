@@ -49,6 +49,10 @@ namespace AstraLethal
             var orders = new Orders();
             var carry = new Carry(astra, Config);
             astra.UseBrain(new LethalBrain(orders, carry));
+            // The way across the moon and the building: the foundation's follower walks round fences and
+            // walls on the game's NavMesh instead of straight at you (live check 2026-12-12: she walked
+            // into a fence and through the air toward the ship).
+            astra.UsePathHint(PathHints.NavMesh);
             lethalLink = new LethalLink(astra, orders, carry, Logger);
             astra.OnFrame(f =>
             {

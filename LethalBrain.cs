@@ -129,7 +129,7 @@ namespace AstraLethal
         /// the way): she then follows as usual. Farther than the follower's start she walks with the
         /// follower, which comes to you anyway (and appears beside you from far away).
         /// </summary>
-        static bool WalkUp(FrameContext f, PlayerInfo player)
+        bool WalkUp(FrameContext f, PlayerInfo player)
         {
             var her = f.Her;
             var to = player.Feet - her.Position;
@@ -146,12 +146,9 @@ namespace AstraLethal
             if (f.Raycast(her.Position + Vector3.up * 0.5f, dir, step + 0.3f, out _) ||
                 f.Raycast(her.Position + Vector3.up * 1.2f, dir, step + 0.3f, out _))
                 return true;
-            var next = her.Position + dir * step;
-            if (!f.GroundBelow(next + Vector3.up, 2.5f, out var hit)) return true;
-            her.Position = hit.point;
-            her.Airborne = false;
-            if (dir.sqrMagnitude > 0.01f) her.Facing = Vector3.RotateTowards(her.Facing, dir, 3f * f.DeltaTime, 0f);
-            return false;
+            if (!f.GroundBelow(her.Position + dir * (step + 0.3f) + Vector3.up, 2.5f, out _)) return true;
+            // By her gait, as every walk of hers: she sets off and slows into the stop beside you.
+            return feet.StepTo(f, player.Feet - dir * ArriveDistance, WalkSpeed);
         }
 
         /// <summary>The ship moves (landing, leaving) and the follower knows no moving floor: in the ship she
