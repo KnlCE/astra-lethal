@@ -47,6 +47,11 @@ namespace AstraLethal
             // figure in a pitch-black corridor (live check 2026-10-07), and at a floor of 0.10 still as a
             // figure you see clearly where you see nothing else (live check 2026-12-13). Nearly none.
             astra.UseLook(floor: 0.05f); // the engine's lowest: it bounds the floor to 0.05
+            // The player's night vision lights the walls, not her. IgnoreLights is the foundation's from
+            // 0.11.1: found by name until this integration builds against it.
+            var ignoreLights = typeof(GameIntegration).GetMethod("IgnoreLights", new[] { typeof(System.Func<Light, bool>) });
+            if (ignoreLights != null) ignoreLights.Invoke(astra, new object[] { (System.Func<Light, bool>)LethalPlayer.IsNightVision });
+            else Logger.LogInfo("this Astra foundation cannot leave a light out (IgnoreLights, 0.11.1): the player's night vision lights her too");
             var orders = new Orders();
             var carry = new Carry(astra, Config);
             astra.UseBrain(new LethalBrain(orders, carry));

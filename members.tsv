@@ -50,6 +50,7 @@ GameNetworkManager          Instance                            static    object
 GameNetworkManager          localPlayerController               instance  object
 PlayerControllerB           isPlayerDead                        instance  Boolean
 PlayerControllerB           isPlayerControlled                  instance  Boolean
+PlayerControllerB           nightVision                         instance  Light
 PlayerControllerB           thisController                      instance  CharacterController
 PlayerControllerB           isInsideFactory                     instance  Boolean
 PlayerControllerB           isInHangarShipRoom                  instance  Boolean

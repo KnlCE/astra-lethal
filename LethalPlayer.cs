@@ -23,6 +23,16 @@ namespace AstraLethal
         static readonly Member<bool> IsPlayerControlled = PlayerControllerBType.Member<bool>("isPlayerControlled");
         static readonly Member<CharacterController> ThisController =
             PlayerControllerBType.Member<CharacterController>("thisController");
+        static readonly Member<Light> NightVision = PlayerControllerBType.Member<Light>("nightVision");
+
+        /// <summary>The player's night vision: a dim light the game keeps on its own player inside the
+        /// building, so the walls are faintly seen (SetNightVisionEnabled). Not a lamp of the world: it lit
+        /// her brighter than the walls it is meant for (live check 2026-12-13).</summary>
+        public static bool IsNightVision(Light light)
+        {
+            var p = Local;
+            return p != null && light != null && ReferenceEquals(light, NightVision.Get(p));
+        }
 
         /// <summary>Raw facts <see cref="AstraLethal.Plugin"/> reads every frame.</summary>
         public static readonly Member<bool> IsInsideFactory = PlayerControllerBType.Member<bool>("isInsideFactory");
