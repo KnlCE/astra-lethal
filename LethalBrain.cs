@@ -271,8 +271,10 @@ namespace AstraLethal
             var room = LethalWorld.ShipRoom;
             var phase = LethalWorld.Now;
             var her = f.Her;
+            // Placed or not: when the ship leaves right after a carry she may be nowhere (out of your sight),
+            // and the follower found no spot on the moving floor until it stopped (live check 2026-12-13).
             bool want = (phase == LethalWorld.Phase.Landing || phase == LethalWorld.Phase.Leaving)
-                && LethalPlayer.InShip && f.Player != null && her.Placed && ship != null && room != null && !carry.Active;
+                && LethalPlayer.InShip && f.Player != null && ship != null && room != null && !carry.Active;
             if (!want)
             {
                 if (seated) PluginLog.Info($"ride: she stands up ({phase})");
@@ -286,12 +288,18 @@ namespace AstraLethal
                 seated = true;
                 puffTo = null; // a puff into the room still in flight: the seat takes her from here
                 Vector3 spot;
-                bool stay = Haul.InShipRoom(her.Position) && Flat(player.Feet - her.Position) <= 6f;
+                bool stay = her.Placed && Haul.InShipRoom(her.Position) && Flat(player.Feet - her.Position) <= 6f;
                 if (stay) spot = her.Position;
                 else spot = SpotBeside(f, player);
                 seatLocal = Quaternion.Inverse(ship.rotation) * (spot - ship.position);
                 seatFacingLocal = Quaternion.Inverse(ship.rotation) * Flat3(player.Forward);
-                if (!stay)
+                if (!her.Placed)
+                {
+                    // Nowhere to vanish from: she appears beside you.
+                    her.Placed = true;
+                    puffInAt = Time.time;
+                }
+                else if (!stay)
                 {
                     // Out in a puff where she is; the place beside you a moment later (the follower's lead).
                     f.Cues.Trigger("teleport_out");

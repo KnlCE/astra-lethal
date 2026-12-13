@@ -87,8 +87,14 @@ namespace AstraLethal
             try { place = (Vector3)GetItemFloorPosition.Invoke(item, new object[] { body.position + ahead + Vector3.up }); }
             catch (System.Exception) { }
             if (Mathf.Abs(place.y - body.position.y) > 1.5f) place = body.position + Vector3.up * 0.1f;
+            // The game falls a dropped item from where its transform is to its floor. In the live check of
+            // 2026-12-13 the transform of the item in your hand was by the ship, not in your hand: it fell
+            // from there for ten seconds. It falls from just above its place instead.
+            var was = item.transform.position;
+            var held = item.transform.parent;
+            item.transform.position = place + Vector3.up * 0.25f;
             if (!Lethal.Call(DiscardHeldObject, you, true, null, place, false)) return null;
-            PluginLog.Info($"carry: you set it down at ({place.x:0.0}, {place.y:0.0}, {place.z:0.0}), you at ({body.position.x:0.0}, {body.position.y:0.0}, {body.position.z:0.0})");
+            PluginLog.Info($"carry: you set it down at ({place.x:0.0}, {place.y:0.0}, {place.z:0.0}), you at ({body.position.x:0.0}, {body.position.y:0.0}, {body.position.z:0.0}); in your hand the game had it at ({was.x:0.0}, {was.y:0.0}, {was.z:0.0}) under '{(held != null ? held.name : "-")}'");
             return item;
         }
 
