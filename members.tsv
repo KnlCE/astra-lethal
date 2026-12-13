@@ -3,12 +3,13 @@
 # Run it after every game update: a renamed member does not crash the plugin, it quietly reads as its
 # default (the plugin also names every miss once in BepInEx/LogOutput.log).
 #
-# Last run: 2026-12-12, Steam build 22825947: 128/128 PASS.
+# Last run: 2026-12-13, Steam build 22825947: 130/130 PASS.
 #
 # Not covered by the tool (it checks fields, properties and parameterless methods only), so check
 # them by hand after an update (ILSpy):
 #   InteractTrigger.Interact(Transform)
 #   HangarShipDoor.PlayDoorAnimation(Boolean) (the door buttons' persistent call)
+#   StartOfRound.SetDoorsClosedServerRpc(Boolean), SetShipDoorsClosed(Boolean) (the door's state, as its buttons set it)
 #   ManualCameraRenderer.SwitchRadarTargetAndSync(Int32)
 #   Terminal.SyncGroupCreditsClientRpc(Int32, Int32)
 #   GrabbableObject.EnablePhysics(Boolean), EnableItemMeshes(Boolean), GetItemFloorPosition(Vector3)
@@ -108,6 +109,8 @@ InteractTrigger             hoverTip                            instance  String
 ShipTeleporter              isInverseTeleporter                 instance  Boolean
 HangarShipDoor              doorPower                           instance  Single
 HangarShipDoor              overheated                          instance  Boolean
+HangarShipDoor              buttonsEnabled                      instance  Boolean
+HangarShipDoor              triggerScript                       instance  object
 StartOfRound                mapScreen                           instance  object
 ManualCameraRenderer        targetedPlayer                      instance  object
 ManualCameraRenderer        radarTargets                        instance  object
