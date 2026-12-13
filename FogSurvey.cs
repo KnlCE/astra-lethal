@@ -17,14 +17,28 @@ namespace AstraLethal
     {
         static readonly Type VolumeType = Type.GetType("UnityEngine.Rendering.Volume, Unity.RenderPipelines.Core.Runtime");
         static readonly Type LocalFogType = Type.GetType("UnityEngine.Rendering.HighDefinition.LocalVolumetricFog, Unity.RenderPipelines.HighDefinition.Runtime");
-        static string surveyed = "", pending = "";
-        static float at;
+        static readonly Type FogType = Type.GetType("UnityEngine.Rendering.HighDefinition.Fog, Unity.RenderPipelines.HighDefinition.Runtime");
+        static readonly Type HDCameraType = Type.GetType("UnityEngine.Rendering.HighDefinition.HDCamera, Unity.RenderPipelines.HighDefinition.Runtime");
+        static readonly Type VolumeManagerType = Type.GetType("UnityEngine.Rendering.VolumeManager, Unity.RenderPipelines.Core.Runtime");
+        static string surveyed = "", pending = "", lastLine = "";
+        static float at, nextLine;
 
         /// <summary>Once a frame: a new moon or side is surveyed 3 s after you get there (the facility
         /// and the weather's boxes appear a moment after the landing).</summary>
-        public static void Step()
+        public static void Step(Astra.Sdk.FrameContext f)
         {
             if (LethalWorld.Now != LethalWorld.Phase.Landed) return;
+            if (Time.time >= nextLine && f.Camera != null && f.Her.Placed)
+            {
+                nextLine = Time.time + 10f;
+                try
+                {
+                    var line = ToHer(f.Camera, f.Her.Position + Vector3.up);
+                    if (line != lastLine) PluginLog.Info("fog to her: " + line);
+                    lastLine = line;
+                }
+                catch (Exception e) { PluginLog.WarnOnce("fog to her", $"fog to her failed: {e.GetType().Name}: {e.Message}"); }
+            }
             string key = LethalWorld.Moon + (LethalPlayer.Inside ? " inside" : " outside");
             if (key == surveyed) return;
             if (key != pending)
@@ -80,6 +94,127 @@ namespace AstraLethal
             var sb = new StringBuilder($"{all.Length} LocalVolumetricFog box(es)");
             for (int i = 0; i < list.Count && i < 4; i++) sb.Append(i == 0 ? ", densest: " : " | ").Append(list[i].text);
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Every 10 s, when it changed: how much of her the game's fog leaves between the camera and her
+        /// chest, and what the foundation reads instead (the games coordinator, 2026-12-13). The Fog of
+        /// the shared volume stack (VolumeManager.instance.stack, what the foundation reads) and of the
+        /// camera's own stack (HDCamera.volumeStack, what HDRP renders with); the height fog's optical
+        /// depth along the way, as HDRP computes it (extinction 1/meanFreePath, falling off above
+        /// baseHeight with a scale height of 0.144765 × (maximumHeight − baseHeight)); each Local
+        /// Volumetric Fog box the way crosses (metres inside ÷ its meanFreePath; its fades are not
+        /// counted); and the share of her that shows through.
+        /// </summary>
+        static string ToHer(Camera cam, Vector3 chest)
+        {
+            var from = cam.transform.position;
+            float d = Vector3.Distance(from, chest);
+            var shared = StackFog(VolumeManagerType != null ? Get(VolumeManagerType.GetProperty("instance")?.GetValue(null), "stack") : null);
+            object hd = null;
+            try { hd = HDCameraType?.GetMethod("GetOrCreate", new[] { typeof(Camera), typeof(int) })?.Invoke(null, new object[] { cam, 0 }); }
+            catch { }
+            var own = StackFog(Get(hd, "volumeStack"));
+
+            float tauGlobal = own != null ? HeightDepth(own, from, chest) : 0f;
+            var sb = new StringBuilder($"{d:0.0} m; shared stack: {Describe(shared)}; the camera's stack: {Describe(own)}; boxes on the way:");
+            float tauBoxes = 0f;
+            int crossed = 0;
+            string inBox = null;
+            float inBoxMfp = float.PositiveInfinity;
+            if (LocalFogType != null)
+                foreach (var o in UnityEngine.Object.FindObjectsOfType(LocalFogType))
+                {
+                    if (!(o is Behaviour b) || !b.isActiveAndEnabled) continue;
+                    var p = Get(o, "parameters");
+                    float mfp = Get(p, "meanFreePath") is float m ? m : float.PositiveInfinity;
+                    var size = Get(p, "size") is Vector3 s ? s : Vector3.zero;
+                    var inv = Quaternion.Inverse(b.transform.rotation);
+                    var a = inv * (from - b.transform.position);
+                    var z = inv * (chest - b.transform.position);
+                    if (Inside(a, size) && mfp < inBoxMfp) { inBox = b.name; inBoxMfp = mfp; }
+                    float len = Through(a, z, size * 0.5f);
+                    if (len <= 0.01f) continue;
+                    tauBoxes += len / Mathf.Max(mfp, 0.01f);
+                    crossed++;
+                    sb.Append($" '{b.name}' {len:0.0} m in, mfp {mfp:0.##}, albedo {Get(p, "albedo")}, fade +{Get(p, "positiveFade")} -{Get(p, "negativeFade")}, by distance {Get(p, "distanceFadeStart")}..{Get(p, "distanceFadeEnd")}, {Get(p, "blendingMode")};");
+                }
+            if (crossed == 0) sb.Append(" none;");
+            // What the foundation sends today: the shared stack's fog, or the densest box the camera is in.
+            float readMfp = shared != null && shared.On ? shared.Mfp : float.PositiveInfinity;
+            if (inBoxMfp < readMfp) readMfp = inBoxMfp;
+            float sent = float.IsInfinity(readMfp) ? 0f : d / Mathf.Max(readMfp, 0.01f);
+            sb.Append($" optical depth: height fog {tauGlobal:0.###} + boxes {tauBoxes:0.###} -> she shows {100 * Mathf.Exp(-(tauGlobal + tauBoxes)):0}%;")
+              .Append($" the foundation reads mfp {(float.IsInfinity(readMfp) ? "none" : readMfp.ToString("0.##"))}{(inBox != null ? $" (the camera is in '{inBox}')" : "")} -> she shows {100 * Mathf.Exp(-sent):0}%");
+            return sb.ToString();
+        }
+
+        sealed class FogNow
+        {
+            public bool On, Volumetric;
+            public float Mfp, Base, Max, MaxDistance, Anisotropy, Dimmer, DepthExtent;
+            public string Mode, Color, Tint, Albedo;
+        }
+
+        static FogNow StackFog(object stack)
+        {
+            if (stack == null || FogType == null) return null;
+            var fog = stack.GetType().GetMethod("GetComponent", new[] { typeof(Type) })?.Invoke(stack, new object[] { FogType });
+            if (fog == null) return null;
+            float F(string n) => Get(Get(fog, n), "value") is float v ? v : float.NaN;
+            return new FogNow
+            {
+                On = Get(fog, "active") is true && Get(Get(fog, "enabled"), "value") is true,
+                Volumetric = Get(Get(fog, "enableVolumetricFog"), "value") is true,
+                Mfp = F("meanFreePath"), Base = F("baseHeight"), Max = F("maximumHeight"), MaxDistance = F("maxFogDistance"),
+                Anisotropy = F("anisotropy"), Dimmer = F("globalLightProbeDimmer"), DepthExtent = F("depthExtent"),
+                Mode = $"{Get(Get(fog, "colorMode"), "value")}", Color = $"{Get(Get(fog, "color"), "value")}",
+                Tint = $"{Get(Get(fog, "tint"), "value")}", Albedo = $"{Get(Get(fog, "albedo"), "value")}",
+            };
+        }
+
+        static string Describe(FogNow g) => g == null ? "none"
+            : $"{(g.On ? "on" : "off")} mfp {g.Mfp:0.##}, height {g.Base:0.#}..{g.Max:0.#}, colour {g.Mode} {(g.Mode == "ConstantColor" ? g.Color : "tint " + g.Tint)}, albedo {g.Albedo}, volumetric {g.Volumetric} (anisotropy {g.Anisotropy:0.##}, probe dimmer {g.Dimmer:0.##}, depth extent {g.DepthExtent:0.#}), max distance {g.MaxDistance:0}";
+
+        /// <summary>HDRP's height fog between two points: extinction 1/meanFreePath at and below
+        /// baseHeight, falling as exp(−(y − baseHeight) / H) above it, H = 0.144765 × the layer's depth.</summary>
+        static float HeightDepth(FogNow g, Vector3 a, Vector3 b)
+        {
+            if (!g.On || !(g.Mfp > 0)) return 0f;
+            float h = 0.144765f * Mathf.Max(0.01f, g.Max - g.Base);
+            float len = Mathf.Min(Vector3.Distance(a, b), g.MaxDistance > 0 ? g.MaxDistance : float.MaxValue);
+            const int Steps = 32;
+            float sum = 0f;
+            for (int i = 0; i < Steps; i++)
+            {
+                float y = Mathf.Lerp(a.y, b.y, (i + 0.5f) / Steps);
+                sum += Mathf.Exp(-Mathf.Max(0f, y - g.Base) / h);
+            }
+            return sum / Steps * len / g.Mfp;
+        }
+
+        static bool Inside(Vector3 local, Vector3 size) =>
+            Mathf.Abs(local.x) <= size.x * 0.5f && Mathf.Abs(local.y) <= size.y * 0.5f && Mathf.Abs(local.z) <= size.z * 0.5f;
+
+        /// <summary>The length of the segment a→b (box-local) inside the box of half extents <paramref name="half"/>.</summary>
+        static float Through(Vector3 a, Vector3 b, Vector3 half)
+        {
+            var dir = b - a;
+            float t0 = 0f, t1 = 1f;
+            for (int k = 0; k < 3; k++)
+            {
+                if (Mathf.Abs(dir[k]) < 1e-6f)
+                {
+                    if (Mathf.Abs(a[k]) > half[k]) return 0f;
+                    continue;
+                }
+                float u = (-half[k] - a[k]) / dir[k], v = (half[k] - a[k]) / dir[k];
+                if (u > v) { var w = u; u = v; v = w; }
+                t0 = Mathf.Max(t0, u);
+                t1 = Mathf.Min(t1, v);
+                if (t0 >= t1) return 0f;
+            }
+            return (t1 - t0) * dir.magnitude;
         }
 
         /// <summary>A volume parameter's value (and "(not overridden)" when its override is off).</summary>

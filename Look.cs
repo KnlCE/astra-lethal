@@ -43,8 +43,8 @@ namespace AstraLethal
             return null;
         }
 
-        /// <summary>The middle of a look's meshes, in its root's own frame before the root's scale.</summary>
-        public static Vector3 Centre(GameObject root)
+        /// <summary>The box round a look's meshes, in its root's own frame before the root's scale.</summary>
+        public static Bounds Box(GameObject root)
         {
             bool any = false;
             Bounds all = default;
@@ -61,7 +61,7 @@ namespace AstraLethal
                     else all.Encapsulate(p);
                 }
             }
-            return any ? all.center : Vector3.zero;
+            return any ? all : default;
         }
 
         // The meshes the game itself leaves alone when it hides or shows an item (EnableItemMeshes).

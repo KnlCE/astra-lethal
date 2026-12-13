@@ -53,7 +53,7 @@ namespace AstraLethal
         /// between them.</summary>
         const string Left = "leftHand";
         /// <summary>Her hands this far apart or nearer hold it between them; further (her arms at her
-        /// sides), it sits in her right hand at Grip, metres.</summary>
+        /// sides), it hangs from her right hand at her side (OneHand), metres.</summary>
         const float BothHandsWithin = 0.55f;
 
         /// <summary>DoorIn: through the facility's door to the piece; DoorOut: through it with the piece.</summary>
@@ -85,8 +85,14 @@ namespace AstraLethal
         int carried, carriedValue;
         Transform anchor;
         HeldItem look;
-        /// <summary>The middle of the look's meshes in its own frame (unscaled), and its scale.</summary>
-        Vector3 lookCentre, lookScale = Vector3.one;
+        /// <summary>The middle of the look's meshes in its own frame (unscaled), its scale, and half its
+        /// size as it is drawn (scaled).</summary>
+        Vector3 lookCentre, lookScale = Vector3.one, lookHalf;
+        // The "hand:" line (every second while she holds something): what the hand costs and shows.
+        readonly System.Diagnostics.Stopwatch handWatch = new System.Diagnostics.Stopwatch();
+        float handLineAt, handFrameSum, handStepMax, handFarthest;
+        int handFrames, handToggles, handNoBone, handBoth;
+        bool handWasShown;
 
         /// <summary>The job ended: why (the spec's <c>work_ended</c> reason) and how many pieces she put where they go.</summary>
         public event System.Action<string, int> Ended;
@@ -94,10 +100,10 @@ namespace AstraLethal
         public Carry(GameIntegration astra, ConfigFile config)
         {
             this.astra = astra;
-            grip = config.Bind("Hand", "Grip", "0,0.05,0.05",
-                "Where what she carries sits, in metres in her right hand bone's frame (x,y,z; at rest +X is her left, +Y up, +Z her facing).");
+            grip = config.Bind("Hand", "OneHand", "0,0,0",
+                "In one hand what she carries hangs at her side, its middle half its width out from her right hand and its top at her hand. This moves it from there, in metres in her body's frame (x: her right, y: up, z: her facing).");
             gripTurn = config.Bind("Hand", "GripTurn", "0,0,0",
-                "How what she carries is turned, in degrees (x,y,z Euler angles, Unity's order): in her body's frame when she holds it in both hands, else in her right hand bone's.");
+                "How what she carries is turned, in degrees (x,y,z Euler angles, Unity's order), in her body's frame: at 0,0,0 its own axes are her body's.");
             between = config.Bind("Hand", "Between", "0,0,0.06",
                 "Where the middle of what she carries in both hands sits from the middle of her wrists, in metres in her body's frame (x: her right, y: up, z: her facing).");
             astra.UseBones(Bone, Left);
@@ -367,9 +373,14 @@ namespace AstraLethal
             }
             if (item != null)
             {
-                lookCentre = Look.Centre(item);
+                var box = Look.Box(item);
+                lookCentre = box.center;
                 lookScale = item.transform.localScale;
-                look = astra.HoldItem(item, Bone, Vector(grip.Value, Vector3.zero), Quaternion.Euler(Vector(gripTurn.Value, Vector3.zero)));
+                lookHalf = Vector3.Scale(lookScale, box.extents);
+                // Placed every frame from her bones (Hold): nothing until then.
+                look = astra.HoldItem(item, Bone, Vector3.zero, Quaternion.identity);
+                handWasShown = false;
+                handLineAt = Time.unscaledTime + 1f;
             }
             Haul.PickUp(piece, anchor);
             holding = true;
@@ -444,6 +455,14 @@ namespace AstraLethal
         void Hold(FrameContext f)
         {
             if (anchor == null) return;
+            handWatch.Restart();
+            try { HoldStep(f); }
+            finally { handWatch.Stop(); }
+            if (look != null) HandLine(f);
+        }
+
+        void HoldStep(FrameContext f)
+        {
             if (astra.TryBone(Bone, out var pos, out var rot))
             {
                 anchor.position = pos;
@@ -455,24 +474,74 @@ namespace AstraLethal
                 anchor.rotation = Quaternion.LookRotation(f.Her.Facing.sqrMagnitude > 0.01f ? f.Her.Facing : Vector3.forward);
             }
             if (look == null) return;
-            // Both hands close together (the carry clip): its middle between them, turned with her body. The
-            // grip is the bone's frame's, so it is worked out from the same bones every frame.
-            if (astra.TryBone(Bone, out var rp, out var rr) && astra.TryBone(Left, out var lp, out _)
-                && (rp - lp).sqrMagnitude <= BothHandsWithin * BothHandsWithin)
+            // Turned with her body, upright, and placed by its MIDDLE (not its pivot, which may be at one
+            // end: in the live check of 2026-12-13 a bottle held by its pivot stood inside her hip, and her
+            // own picture hid it from most sides). The grip is the hand bone's frame's, so it is worked out
+            // from the same bones every frame.
+            if (!astra.TryBone(Bone, out var rp, out var rr))
             {
-                var ahead = f.Her.Facing;
-                ahead.y = 0;
-                var body = Quaternion.LookRotation(ahead.sqrMagnitude > 1e-4f ? ahead.normalized : Vector3.forward, Vector3.up);
-                var turn = body * Quaternion.Euler(Vector(gripTurn.Value, Vector3.zero));
-                var middle = (rp + lp) * 0.5f + body * Vector(between.Value, Vector3.zero);
-                var at = middle - turn * Vector3.Scale(lookScale, lookCentre);
-                var inv = Quaternion.Inverse(rr);
-                look.GripPosition = inv * (at - rp);
-                look.GripRotation = inv * turn;
+                handNoBone++;
                 return;
             }
-            look.GripPosition = Vector(grip.Value, Vector3.zero);
-            look.GripRotation = Quaternion.Euler(Vector(gripTurn.Value, Vector3.zero));
+            var ahead = f.Her.Facing;
+            ahead.y = 0;
+            var body = Quaternion.LookRotation(ahead.sqrMagnitude > 1e-4f ? ahead.normalized : Vector3.forward, Vector3.up);
+            var turn = body * Quaternion.Euler(Vector(gripTurn.Value, Vector3.zero));
+            Vector3 middle;
+            if (astra.TryBone(Left, out var lp, out _) && (rp - lp).sqrMagnitude <= BothHandsWithin * BothHandsWithin)
+            {
+                // Both hands close together (the carry clip): between them.
+                middle = (rp + lp) * 0.5f + body * Vector(between.Value, Vector3.zero);
+                handBoth++;
+            }
+            else
+            {
+                // One hand, her arm at her side: it hangs there, clear of her leg — half its width out to
+                // her right, its top at her hand.
+                var side = new Vector3(lookHalf.x + 0.03f, -Mathf.Max(0f, lookHalf.y - 0.04f), 0.02f);
+                middle = rp + body * (side + Vector(grip.Value, Vector3.zero));
+            }
+            handFarthest = Mathf.Max(handFarthest, Vector3.Distance(middle, rp));
+            var at = middle - turn * Vector3.Scale(lookScale, lookCentre);
+            var inv = Quaternion.Inverse(rr);
+            look.GripPosition = inv * (at - rp);
+            look.GripRotation = inv * turn;
+        }
+
+        /// <summary>
+        /// Every second while she holds something, for the log: the game's frame time, what this hand
+        /// step costs (the foundation's own placing of the look is a SetPositionAndRotation a picture),
+        /// how often the look was hidden and shown, how many frames had no bone to hold it at, and the
+        /// look's renderers (their layer, whether a camera drew them, their bounds). The games
+        /// coordinator asked for it (2026-12-13): her hand's item flickered and she lagged.
+        /// </summary>
+        void HandLine(FrameContext f)
+        {
+            handFrames++;
+            handFrameSum += Time.unscaledDeltaTime;
+            float step = (float)handWatch.Elapsed.TotalMilliseconds;
+            if (step > handStepMax) handStepMax = step;
+            if (look.Shown != handWasShown) { handToggles++; handWasShown = look.Shown; }
+            if (Time.unscaledTime < handLineAt) return;
+            handLineAt = Time.unscaledTime + 1f;
+            var go = look.Item;
+            int renderers = 0, drawn = 0;
+            Bounds all = default;
+            string layer = "-";
+            if (go != null)
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (renderers == 0) { all = r.bounds; layer = $"{r.gameObject.layer} ({LayerMask.LayerToName(r.gameObject.layer)})"; }
+                    else all.Encapsulate(r.bounds);
+                    renderers++;
+                    if (r.isVisible) drawn++;
+                }
+            float d = go != null ? Vector3.Distance(all.center, f.Her.Position) : 0f;
+            PluginLog.Info($"hand: game frame {1000f * handFrameSum / Mathf.Max(1, handFrames):0.0} ms over {handFrames}, hand step max {handStepMax:0.###} ms; "
+                + $"look '{(go != null ? go.name : "-")}' shown {look.Shown}, hidden/shown {handToggles}×, no bone {handNoBone} frame(s), both hands {handBoth}; "
+                + $"{renderers} renderer(s) on layer {layer}, {drawn} drawn by a camera, bounds {all.center} size {all.size} ({d:0.00} m from her feet), its middle up to {handFarthest:0.00} m from her hand");
+            handFrames = handToggles = handNoBone = handBoth = 0;
+            handFrameSum = handStepMax = handFarthest = 0f;
         }
 
         /// <summary>One frame along the way to <paramref name="to"/> (the moon's or the facility's
