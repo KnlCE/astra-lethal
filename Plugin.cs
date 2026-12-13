@@ -28,6 +28,12 @@ namespace AstraLethal
     [BepInDependency(AstraSdk.Guid, AstraSdk.Dependency)]
     public sealed class Plugin : BaseUnityPlugin
     {
+        System.DateTime ConfigWritten()
+        {
+            try { return System.IO.File.GetLastWriteTimeUtc(Config.ConfigFilePath); }
+            catch (System.Exception) { return default; }
+        }
+
         static readonly GameType StartOfRoundType = GameType.Find("StartOfRound");
         static readonly Member<Camera> ActiveCamera = StartOfRoundType.Member<Camera>("activeCamera");
         static readonly Member<int> CollidersAndRoomMaskAndDefault =
@@ -35,6 +41,9 @@ namespace AstraLethal
         static readonly Member<float> FearLevel = StartOfRoundType.Member<float>("fearLevel");
 
         LethalLink lethalLink;
+        BepInEx.Configuration.ConfigEntry<float> lookFloor;
+        System.DateTime configWritten;
+        float nextConfigLook;
 
         void Awake()
         {
@@ -46,7 +55,17 @@ namespace AstraLethal
             // Its dark is darker than most games': at the engine's default floor she read as a lit
             // figure in a pitch-black corridor (live check 2026-10-07), and at a floor of 0.10 still as a
             // figure you see clearly where you see nothing else (live check 2026-12-13). Nearly none.
-            astra.UseLook(floor: 0.05f); // the engine's lowest: it bounds the floor to 0.05
+            // A stand setting until a live check settles it: the engine bounds the floor itself (0.05, then
+            // 0.01), and below 0.05 she must be lit nowhere black where the game has light.
+            lookFloor = Config.Bind("Look", "Floor", 0.05f,
+                "Her light's floor: how lit she stays where the game has no light at all. Lower = darker in the dark. Read again while the game runs when this file changes.");
+            astra.UseLook(floor: lookFloor.Value);
+            lookFloor.SettingChanged += (_, __) =>
+            {
+                astra.UseLook(floor: lookFloor.Value);
+                Logger.LogInfo($"look: her light's floor is {lookFloor.Value:0.###} now");
+            };
+            configWritten = ConfigWritten();
             // The player's night vision lights the walls, not her. IgnoreLights is the foundation's from
             // 0.11.1: found by name until this integration builds against it.
             var ignoreLights = typeof(GameIntegration).GetMethod("IgnoreLights", new[] { typeof(System.Func<Light, bool>) });
@@ -70,6 +89,18 @@ namespace AstraLethal
                     Sight.Walls = mask;
                     astra.Defaults.GroundMask = mask | Floors.Extra(LethalPlayer.Body, mask);
                     f.Params.Set("fear", FearLevel.Get(round));
+                }
+                if (Time.unscaledTime >= nextConfigLook)
+                {
+                    // This file edited while the game runs (a tester comparing floors): read it again.
+                    nextConfigLook = Time.unscaledTime + 2f;
+                    var written = ConfigWritten();
+                    if (written != configWritten)
+                    {
+                        configWritten = written;
+                        try { Config.Reload(); }
+                        catch (System.Exception e) { Logger.LogWarning($"reading {Config.ConfigFilePath} again failed: {e.Message}"); }
+                    }
                 }
                 var p = LethalPlayer.Local;
                 if (p == null) return;
