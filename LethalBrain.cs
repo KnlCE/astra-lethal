@@ -76,11 +76,15 @@ namespace AstraLethal
             if (!carry.Step(f)) Decide(f);
             if (riding)
             {
-                // The foundation measures her speed by how far she moved in the world, so the ship's own
-                // motion made her run on the spot (live check 2026-12-12): her speed is her walk on its floor.
-                var own = f.Her.Position - carriedTo;
-                own.y = 0;
-                f.Params.Set("speed", f.DeltaTime > 0f ? own.magnitude / f.DeltaTime : 0f);
+                // A foundation without Her.Carrier measures her speed by how far she moved in the world, so the
+                // ship's own motion made her run on the spot (live check 2026-12-12): her speed is her walk on
+                // its floor. One with it measures that itself.
+                if (!Newer.HasCarrier)
+                {
+                    var own = f.Her.Position - carriedTo;
+                    own.y = 0;
+                    f.Params.Set("speed", f.DeltaTime > 0f ? own.magnitude / f.DeltaTime : 0f);
+                }
                 f.Her.Airborne = false;
             }
             orders.HerPlaced = f.Her.Placed;
@@ -213,6 +217,7 @@ namespace AstraLethal
             puffTo = null;
             f.Her.Position = to;
             f.Her.Airborne = false;
+            Newer.Cut(f.Her);
             f.Params.Set("speed", 0f);
             f.Cues.Trigger("teleport_in");
             puffDoneAt = Time.time + 1f;
@@ -319,6 +324,7 @@ namespace AstraLethal
                 puffInAt = -1f;
                 f.Cues.Trigger("teleport_in");
                 puffDoneAt = Time.time + 1f;
+                Newer.Cut(her); // into her seat at once
             }
             her.Position = ship.position + ship.rotation * seatLocal;
             var facing = ship.rotation * seatFacingLocal;
@@ -358,13 +364,14 @@ namespace AstraLethal
         void Ride(FrameContext f)
         {
             var ship = LethalWorld.ShipFloor;
+            var her = f.Her;
+            riding = false;
             if (ship == null)
             {
                 shipKnown = false;
+                Newer.Carrier(her, null);
                 return;
             }
-            var her = f.Her;
-            riding = false;
             if (shipKnown) Measure(ship.position - shipWas, f.DeltaTime);
             if (shipKnown && her.Placed && (ship.position != shipWas || ship.rotation != shipTurnWas))
             {
@@ -382,6 +389,11 @@ namespace AstraLethal
             shipWas = ship.position;
             shipTurnWas = ship.rotation;
             shipKnown = true;
+            // In the ship's room (where it took her) she stands on the ship: the foundation measures her motion
+            // against it, so its landing is neither her speed nor a wind in her hair (a foundation that has
+            // Her.Carrier).
+            var room = LethalWorld.ShipHull;
+            Newer.Carrier(her, her.Placed && room != null && room.bounds.Contains(her.Position + Vector3.up * 0.5f) ? ship : null);
         }
 
         /// <summary>

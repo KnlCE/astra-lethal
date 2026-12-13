@@ -374,6 +374,7 @@ namespace AstraLethal
         void Cross(Her her)
         {
             her.Position = door.Beyond;
+            Newer.Cut(her);
             feet.Reset();
             herAt = door.Beyond;
             herInside = !herInside;
@@ -658,6 +659,7 @@ namespace AstraLethal
                 PluginLog.Info($"carry: out of your sight she comes out at {Fmt(spot)}, {Vector3.Distance(spot, to):0.0} m from the goal ({leg})");
                 her.Position = spot;
                 her.Airborne = false;
+                Newer.Cut(her);
                 feet.Reset();
                 herAt = spot;
                 return false;

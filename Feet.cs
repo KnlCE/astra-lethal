@@ -44,6 +44,7 @@ namespace AstraLethal
             Reset();
             f.Her.Position = p;
             f.Her.Airborne = false;
+            Newer.Cut(f.Her);
             dir.y = 0;
             if (dir.sqrMagnitude > 0.0001f) f.Her.Facing = dir.normalized;
         }
