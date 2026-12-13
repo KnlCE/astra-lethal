@@ -91,6 +91,13 @@ namespace AstraLethal
             foreach (var c in cam.GetComponents<Component>())
                 if (c != null && c.GetType().Name == "HDAdditionalCameraData") { data = c; break; }
             sb.Append(sb.Length > 0 ? " | " : "").Append($"camera anti-aliasing {(data != null ? $"{Get(data, "antialiasing")}" : "none (no HDAdditionalCameraData)")}");
+            // Where the foundation draws her in HDRP's render (its custom pass volume's injection point).
+            var passType = Type.GetType("UnityEngine.Rendering.HighDefinition.CustomPassVolume, Unity.RenderPipelines.HighDefinition.Runtime");
+            string at = "no pass";
+            if (passType != null)
+                foreach (var o in Resources.FindObjectsOfTypeAll(passType))
+                    if (o is Component v && v.gameObject.name == "Astra (HDRP pass)") at = $"{Get(o, "injectionPoint")}";
+            sb.Append($" | her pass at {at}");
             return sb.ToString();
         }
 
