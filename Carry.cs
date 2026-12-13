@@ -86,6 +86,10 @@ namespace AstraLethal
         bool herInside, toldPiece;
         Vector3 herAt;
         float legSince, drawnAt, pickSince;
+        /// <summary>Up into the ship's room in a puff (<see cref="Aboard"/>): when she appears there; -1 = none.
+        /// Her nearest yet to the ship's spot, and since when (no headway: the puff).</summary>
+        float puffInAt = -1f, bestLeft = float.MaxValue, bestAt;
+        bool toldPlan;
         Leg lastLeg;
         int carried, carriedValue;
         Transform anchor;
@@ -299,6 +303,10 @@ namespace AstraLethal
                 legSince = Time.time;
                 toldNoWay = false;
                 toldPiece = false;
+                toldPlan = false;
+                puffInAt = -1f;
+                bestLeft = float.MaxValue;
+                bestAt = Time.time;
             }
             float speed = holding ? LoadedPace / Mathf.Max(1f, Scrap.WeightOf(piece)) : Pace;
             switch (leg)
@@ -363,12 +371,69 @@ namespace AstraLethal
                             break;
                         }
                     }
+                    if (to == To.Ship && Aboard(f))
+                    {
+                        if (puffInAt < 0f) Deliver();
+                        break;
+                    }
                     if (Walk(f, goal, speed)) Deliver();
                     break;
             }
             if (holding) Hold(f);
             return true;
         }
+
+        /// <summary>
+        /// The last leg into the ship's room, when walking will not get her there: she stands under the room
+        /// (within its footprint, more than a metre below its floor: the ground under the landed ship), or has
+        /// made no headway toward its spot for <see cref="AboardHeldUp"/> within <see cref="AboardNear"/> of it.
+        /// She goes up into it in a puff, as the follower boards (live check 2026-12-14: she stood under the
+        /// ship with the piece until you came by). True while it moves her; delivered once she is there.
+        /// </summary>
+        bool Aboard(FrameContext f)
+        {
+            var her = f.Her;
+            if (puffInAt >= 0f)
+            {
+                if (Time.time < puffInAt)
+                {
+                    f.Params.Set("speed", 0f);
+                    return true;
+                }
+                puffInAt = -1f;
+                her.Position = goal;
+                her.Airborne = false;
+                Newer.Cut(her);
+                feet.Reset();
+                herAt = goal;
+                f.Params.Set("speed", 0f);
+                f.Cues.Trigger("teleport_in");
+                return true;
+            }
+            var room = LethalWorld.ShipRoom;
+            if (room == null || Haul.InShipRoom(her.Position)) return false;
+            float left = Vector3.Distance(her.Position, goal);
+            if (left < bestLeft - 0.3f)
+            {
+                bestLeft = left;
+                bestAt = Time.time;
+            }
+            var bb = room.bounds;
+            bool under = her.Position.x > bb.min.x && her.Position.x < bb.max.x && her.Position.z > bb.min.z && her.Position.z < bb.max.z
+                         && her.Position.y < bb.min.y - 1f;
+            bool heldUp = Flat(goal - her.Position) <= AboardNear && Time.time - bestAt > AboardHeldUp;
+            if (!under && !heldUp) return false;
+            PluginLog.Info($"carry: she {(under ? $"stands under the ship (y {her.Position.y:0.0}, its room's floor y {bb.min.y:0.0})" : $"gets no nearer the ship's spot ({Time.time - bestAt:0.0} s, {bestLeft:0.0} m short at best)")}: up into it at {Fmt(goal)} in a puff");
+            f.Cues.Trigger("teleport_out");
+            f.Params.Set("speed", 0f);
+            puffInAt = Time.time + 0.12f;
+            return true;
+        }
+
+        /// <summary>No headway toward the ship's spot for this long, this near it (flat): the puff. Seconds, metres.</summary>
+        const float AboardHeldUp = 3f, AboardNear = 12f;
+
+        static float Flat(Vector3 v) => new Vector3(v.x, 0, v.z).magnitude;
 
         /// <summary>Through the facility's door: she comes out on its other side, as you do.</summary>
         void Cross(Her her)
@@ -604,7 +669,15 @@ namespace AstraLethal
                     }
                     Survey();
                 }
-                else walker.Set(corners);
+                else
+                {
+                    walker.Set(corners);
+                    if (this.to == To.Ship && leg == Leg.Deliver && !toldPlan && corners.Count > 0)
+                    {
+                        toldPlan = true;
+                        PluginLog.Info($"carry: to the ship's spot {Fmt(to)} from {Fmt(her.Position)}: {corners.Count} corners, last {Fmt(corners[corners.Count - 1])}");
+                    }
+                }
             }
             if (blind) return Unseen(f, to, speed);
             if (!feet.Step(f, walker, speed)) return false;
@@ -808,6 +881,7 @@ namespace AstraLethal
         /// <see cref="Ended"/> (not when you asked: the stops tool's result says it).</summary>
         public void Abort(string why, bool tell = true)
         {
+            puffInAt = -1f;
             if (!Active) return;
             if (holding && piece != null) Haul.Drop(piece, herAt, herInside);
             LetGo();
