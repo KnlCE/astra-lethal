@@ -49,8 +49,43 @@ namespace AstraLethal
             }
             if (Time.time < at) return;
             surveyed = key;
-            try { PluginLog.Info($"fog here ({key}): {Volumes()}; {LocalFogs()}"); }
+            try { PluginLog.Info($"fog here ({key}): {Volumes()}; {LocalFogs()}; picture: {Picture(f.Camera)}"); }
             catch (Exception e) { PluginLog.WarnOnce("fog survey", $"fog survey failed: {e.GetType().Name}: {e.Message}"); }
+        }
+
+        static readonly string[] Grading = { "Tonemapping", "Exposure", "ColorAdjustments", "WhiteBalance", "LiftGammaGain", "ShadowsMidtonesHighlights", "SplitToning", "ChannelMixer", "ColorCurves", "Bloom" };
+        static readonly Type ParameterType = Type.GetType("UnityEngine.Rendering.VolumeParameter, Unity.RenderPipelines.Core.Runtime");
+
+        /// <summary>What the camera's own volume stack does to the picture after the fog: the tonemapper
+        /// and every grading it sets (each overridden parameter). Her picture is laid over the game's
+        /// AFTER all of it, so her fog's colour has to be compared with the game's through it.</summary>
+        static string Picture(Camera cam)
+        {
+            object hd = null;
+            try { hd = HDCameraType?.GetMethod("GetOrCreate", new[] { typeof(Camera), typeof(int) })?.Invoke(null, new object[] { cam, 0 }); }
+            catch { }
+            var stack = Get(hd, "volumeStack");
+            if (stack == null || ParameterType == null) return "no camera stack";
+            var get = stack.GetType().GetMethod("GetComponent", new[] { typeof(Type) });
+            var sb = new StringBuilder();
+            foreach (var name in Grading)
+            {
+                var type = Type.GetType($"UnityEngine.Rendering.HighDefinition.{name}, Unity.RenderPipelines.HighDefinition.Runtime");
+                var c = type != null ? get?.Invoke(stack, new object[] { type }) : null;
+                if (c == null) continue;
+                var set = new StringBuilder();
+                foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public))
+                {
+                    if (!ParameterType.IsAssignableFrom(field.FieldType)) continue;
+                    var p = field.GetValue(c);
+                    if (p == null || (Get(p, "overrideState") is false && !(name == "Tonemapping" && field.Name == "mode"))) continue;
+                    var v = Get(p, "value");
+                    if (v is UnityEngine.Object || v is AnimationCurve || (v != null && v.GetType().Name.Contains("Curve"))) continue;
+                    set.Append(set.Length > 0 ? ", " : "").Append(field.Name).Append(' ').Append(v is float x ? x.ToString("0.###") : $"{v}");
+                }
+                if (set.Length > 0) sb.Append(sb.Length > 0 ? " | " : "").Append(name).Append(": ").Append(set);
+            }
+            return sb.Length > 0 ? sb.ToString() : "nothing set";
         }
 
         static string Volumes()
