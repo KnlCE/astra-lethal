@@ -78,7 +78,7 @@ namespace AstraLethal
         /// for this leg.</summary>
         bool blind, toldNoWay;
         Doors.Way door;
-        bool herInside;
+        bool herInside, toldPiece;
         Vector3 herAt;
         float legSince, drawnAt, pickSince;
         Leg lastLeg;
@@ -267,6 +267,7 @@ namespace AstraLethal
                 lastLeg = leg;
                 legSince = Time.time;
                 toldNoWay = false;
+                toldPiece = false;
             }
             float speed = holding ? LoadedPace / Mathf.Max(1f, Scrap.WeightOf(piece)) : Pace;
             switch (leg)
@@ -279,6 +280,20 @@ namespace AstraLethal
                     }
                     break;
                 case Leg.ToPiece:
+                    // Given from your hands, it falls first (the game's drop): where it lies is known once it
+                    // lands. Planned at once, the first carry of the live check of 2026-12-13 went for a spot
+                    // by the ship while you stood inside the facility.
+                    if (Haul.Falling(piece) && Time.time - legSince < 2f)
+                    {
+                        feet.Place(f, her.Position, her.Facing);
+                        break;
+                    }
+                    if (!toldPiece)
+                    {
+                        toldPiece = true;
+                        var at = piece.transform.position;
+                        PluginLog.Info($"carry: the piece lies at {Fmt(at)}, {Vector3.Distance(at, her.Position):0.0} m from her (under '{(piece.transform.parent != null ? piece.transform.parent.name : "-")}', {(Haul.Falling(piece) ? "still falling" : "landed")})");
+                    }
                     if (Walk(f, piece.transform.position, Pace))
                     {
                         leg = Leg.Picking;

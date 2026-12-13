@@ -67,13 +67,29 @@ namespace AstraLethal
         public static bool Held(Component item) => item != null && IsHeld.Get(item);
         public static bool InShip(Component item) => item != null && IsInShipRoom.Get(item);
 
-        /// <summary>You drop what you hold, as with the drop key (<c>DiscardHeldObject</c>): it falls in
-        /// front of you, where she picks it up. The item you dropped, or null.</summary>
+        /// <summary>Still falling to the floor after a drop (the game moves it there over a moment).</summary>
+        public static bool Falling(Component item) => item != null && FallTime.GetValue(item) is float t && t < 1f;
+
+        /// <summary>You set down what you hold at your feet, a step ahead (<c>DiscardHeldObject</c> with a
+        /// place, as when you put an item on a shelf), where she picks it up. Not the drop key's own drop:
+        /// in the live check of 2026-12-13 that put a piece dropped in the facility on the moon by the ship,
+        /// twice. The item you set down, or null.</summary>
         public static Component YouDrop()
         {
             var you = LethalPlayer.Local;
-            if (!(LethalPlayer.Held is Component item) || item == null || you == null) return null;
-            return Lethal.Call(DiscardHeldObject, you, false, null, Vector3.zero, true) ? item : null;
+            var body = LethalPlayer.Body;
+            if (!(LethalPlayer.Held is Component item) || item == null || you == null || body == null) return null;
+            var ahead = body.forward;
+            ahead.y = 0;
+            ahead = ahead.sqrMagnitude > 1e-4f ? ahead.normalized * 0.6f : Vector3.zero;
+            // The game's own floor under that point (its mask, the item's height above the floor).
+            var place = body.position;
+            try { place = (Vector3)GetItemFloorPosition.Invoke(item, new object[] { body.position + ahead + Vector3.up }); }
+            catch (System.Exception) { }
+            if (Mathf.Abs(place.y - body.position.y) > 1.5f) place = body.position + Vector3.up * 0.1f;
+            if (!Lethal.Call(DiscardHeldObject, you, true, null, place, false)) return null;
+            PluginLog.Info($"carry: you set it down at ({place.x:0.0}, {place.y:0.0}, {place.z:0.0}), you at ({body.position.x:0.0}, {body.position.y:0.0}, {body.position.z:0.0})");
+            return item;
         }
 
         /// <summary>She picks it up: it follows <paramref name="anchor"/>, hidden, nothing may take it.</summary>

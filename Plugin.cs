@@ -44,8 +44,9 @@ namespace AstraLethal
             astra.UseCamera(() => ActiveCamera.Get(StartOfRoundType.Static<object>("Instance")));
             astra.UsePlayer(_ => LethalPlayer.Locate());
             // Its dark is darker than most games': at the engine's default floor she read as a lit
-            // figure in a pitch-black corridor (the user's live check, 2026-10-07). Half of it.
-            astra.UseLook(floor: 0.10f);
+            // figure in a pitch-black corridor (live check 2026-10-07), and at a floor of 0.10 still as a
+            // figure you see clearly where you see nothing else (live check 2026-12-13). Nearly none.
+            astra.UseLook(floor: 0.02f);
             var orders = new Orders();
             var carry = new Carry(astra, Config);
             astra.UseBrain(new LethalBrain(orders, carry));
@@ -67,6 +68,7 @@ namespace AstraLethal
                 }
                 var p = LethalPlayer.Local;
                 if (p == null) return;
+                FogSurvey.Step();
                 f.Params.Set("inside", LethalPlayer.IsInsideFactory.Get(p))
                     .Set("in_ship", LethalPlayer.IsInHangarShipRoom.Get(p))
                     .Set("crouching", LethalPlayer.IsCrouching.Get(p))

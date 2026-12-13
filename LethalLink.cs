@@ -357,6 +357,7 @@ namespace AstraLethal
         {
             if (want != "open" && want != "close") return LinkResult.Refuse(LinkRefusal.BadArgs);
             bool close = want == "close";
+            bool was = LethalWorld.HangarClosed;
             switch (Ship.Door(close))
             {
                 case Ship.DoorResult.Done:
@@ -370,8 +371,8 @@ namespace AstraLethal
                     return LinkResult.Refuse(LinkRefusal.Busy);
             }
             return LinkResult.Done(new LinkData()
-                .Set("door", close ? "closed" : "open")
-                .Set("changed", LethalWorld.HangarClosed == close)
+                .Set("door", LethalWorld.HangarClosed ? "closed" : "open")
+                .Set("changed", LethalWorld.HangarClosed != was)
                 .Set("power_pct", Mathf.Clamp(Mathf.RoundToInt(Ship.DoorPowerNow * 100f), 0, 100)));
         }
 

@@ -20,6 +20,11 @@ namespace AstraLethal
         static readonly Member<bool> IsInverseTeleporter = Lethal.ShipTeleporter.Member<bool>("isInverseTeleporter");
         static readonly Member<float> DoorPower = Lethal.HangarShipDoor.Member<float>("doorPower");
         static readonly Member<bool> Overheated = Lethal.HangarShipDoor.Member<bool>("overheated");
+        static readonly Member<bool> ButtonsEnabled = Lethal.HangarShipDoor.Member<bool>("buttonsEnabled");
+        static readonly Member<Component> TriggerScript = Lethal.HangarShipDoor.Member<Component>("triggerScript");
+        static readonly MethodInfo PlayDoorAnimation = Lethal.Method(Lethal.HangarShipDoor, "PlayDoorAnimation", false, typeof(bool));
+        static readonly MethodInfo SetDoorsClosedServerRpc = Lethal.Method(Lethal.StartOfRound, "SetDoorsClosedServerRpc", false, typeof(bool));
+        static readonly MethodInfo SetShipDoorsClosed = Lethal.Method(Lethal.StartOfRound, "SetShipDoorsClosed", false, typeof(bool));
         static readonly MethodInfo Interact = Lethal.Method(Lethal.InteractTrigger, "Interact", false, typeof(Transform));
         static readonly GameType ManualCameraRenderer = GameType.Find("ManualCameraRenderer");
         static readonly GameType TransformAndName = GameType.Find("TransformAndName");
@@ -86,6 +91,32 @@ namespace AstraLethal
             return Lethal.Call(Interact, button, you);
         }
 
+        /// <summary>For a log: every button whose hover tip says "door", with what each of its events calls.</summary>
+        static string DoorButtons()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var o in Lethal.All(Lethal.InteractTrigger))
+            {
+                var c = o as Component;
+                if (c == null) continue;
+                var tip = HoverTip.Get(c) ?? "";
+                if (tip.IndexOf("door", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+                sb.Append($"['{tip.Replace("\n", " ")}' on '{c.name}':");
+                foreach (var fi in c.GetType().GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+                {
+                    if (!(fi.GetValue(c) is UnityEventBase e) || e.GetPersistentEventCount() == 0) continue;
+                    sb.Append($" {fi.Name}=");
+                    for (int i = 0; i < e.GetPersistentEventCount(); i++)
+                    {
+                        var t = e.GetPersistentTarget(i);
+                        sb.Append($"{(t != null ? t.GetType().Name : "null")}.{e.GetPersistentMethodName(i)};");
+                    }
+                }
+                sb.Append("] ");
+            }
+            return sb.Length > 0 ? sb.ToString() : "none";
+        }
+
         public enum DoorResult { Done, Already, NotLanded, NoButton, Refused }
 
         /// <summary>Open or close the hangar door. Its buttons work only on the ground (the game keeps
@@ -100,8 +131,25 @@ namespace AstraLethal
                 ?? Button(Lethal.HangarShipDoor, "PlayDoorAnimation", arg: close);
             if (button == null)
             {
-                PluginLog.WarnOnce("door button " + close, $"no hangar door button that calls HangarShipDoor.PlayDoorAnimation({(close ? "true" : "false")}) or {(close ? "SetDoorClosed" : "SetDoorOpen")} was found");
-                return DoorResult.NoButton;
+                PluginLog.WarnOnce("door button " + close, $"no hangar door button that calls HangarShipDoor.PlayDoorAnimation({(close ? "true" : "false")}) or {(close ? "SetDoorClosed" : "SetDoorOpen")} was found; door buttons here: {DoorButtons()}");
+                // Alone (game tools are), the door itself does what its buttons do: its animation, which
+                // then shuts or opens it; never while its buttons are off or it is overheated.
+                var door = Lethal.First(Lethal.HangarShipDoor) as Component;
+                var trigger = door != null ? TriggerScript.Get(door) : null;
+                if (door == null) return DoorResult.NoButton;
+                // Overheated, or the game holding its buttons (taking off, landing): its buttons do nothing now.
+                if (!ButtonsEnabled.Get(door, true) || (trigger != null && !Interactable.Get(trigger, true)))
+                    return DoorResult.Refused;
+                // What its buttons do: the door's animation, and the round's door state through the round's
+                // own call (StartOfRound.SetDoorsClosedServerRpc, which sets hangarDoorsClosed on every copy).
+                // The animation alone moved nothing (live check 2026-12-13: the sound, an open door, full power).
+                var round = Lethal.Round;
+                Lethal.Call(PlayDoorAnimation, door, close);
+                if (round == null || !Lethal.Call(SetDoorsClosedServerRpc, round, close)) return DoorResult.Refused;
+                // A host's call to its own server may land a frame later: alone, set it here as the call will.
+                if (LethalWorld.HangarClosed != close) Lethal.Call(SetShipDoorsClosed, round, close);
+                PluginLog.Info($"door: {(close ? "closing" : "opening")} it as its buttons do (animation + SetDoorsClosedServerRpc): {(LethalWorld.HangarClosed ? "closed" : "open")} now");
+                return LethalWorld.HangarClosed == close ? DoorResult.Done : DoorResult.Refused;
             }
             return Press(button) ? DoorResult.Done : DoorResult.Refused;
         }

@@ -39,6 +39,15 @@ namespace AstraLethal
         readonly Feet feet = new Feet();
         bool boarding;
         float replanAt;
+        // Her place in the ship while it lands or leaves (Seat), in the ship's own frame, and the puff that
+        // takes her there from too far.
+        bool seated;
+        Vector3 seatLocal, seatFacingLocal;
+        float puffInAt = -1f, puffDoneAt = -1f;
+        // A puff into the ship's room when she cannot walk up into it: where to (world), null for the seat's.
+        Vector3? puffTo;
+        // This boarding: since when, and the nearest she got to its end (no headway for a while: the puff).
+        float boardSince, boardBest, boardBestAt;
 
         public LethalBrain(Orders orders, Carry carry)
         {
@@ -50,6 +59,19 @@ namespace AstraLethal
         {
             orders.Check(LethalPlayer.Local);
             Ride(f);
+            if (PuffInto(f))
+            {
+                orders.HerPlaced = f.Her.Placed;
+                orders.HerPosition = f.Her.Position;
+                return;
+            }
+            FinishPuff(f, force: false);
+            if (Seat(f))
+            {
+                orders.HerPlaced = f.Her.Placed;
+                orders.HerPosition = f.Her.Position;
+                return;
+            }
             // Carrying for you is all she does while she does it.
             if (!carry.Step(f)) Decide(f);
             if (riding)
@@ -106,23 +128,108 @@ namespace AstraLethal
             if (!LethalPlayer.InShip || LethalWorld.Now != LethalWorld.Phase.Landed || room == null ||
                 Haul.InShipRoom(her.Position) || Flat(room.bounds.center - her.Position) > BoardFrom)
             {
+                if (LethalPlayer.InShip && room != null && !Haul.InShipRoom(her.Position))
+                    Tell($"not now: {LethalWorld.Now}, {Flat(room.bounds.center - her.Position):0} m from the room (up to {BoardFrom:0})", her.Position);
                 boarding = false;
                 return false;
             }
             if (!boarding || Time.time >= replanAt)
             {
                 replanAt = Time.time + 1f;
-                if (!Boarding.Plan(her.Position, player.Feet, corners, out _))
+                if (!Boarding.Plan(her.Position, player.Feet, corners, out bool handled))
                 {
+                    Tell(handled ? Boarding.Why : $"you at {Fmt(player.Feet)} are not in the ship's room {Fmt(room.bounds.min)}..{Fmt(room.bounds.max)}", her.Position);
                     boarding = false;
                     return false;
+                }
+                if (!boarding)
+                {
+                    Tell($"she walks up into it: {corners.Count} corners, last {Fmt(corners[corners.Count - 1])}", her.Position);
+                    boardSince = boardBestAt = Time.time;
+                    boardBest = float.MaxValue;
                 }
                 walker.Set(corners);
                 boarding = true;
             }
-            if (Flat(player.Feet - her.Position) <= ArriveDistance || feet.Step(f, walker, WalkSpeed)) boarding = false;
+            // Arrived only IN the room: beside you on the flat she may stand metres under its floor, which
+            // the follower takes for near (live check 2026-12-13: under the ship, you in it).
+            float left = Vector3.Distance(her.Position, corners[corners.Count - 1]);
+            if (left < boardBest - 0.3f)
+            {
+                boardBest = left;
+                boardBestAt = Time.time;
+            }
+            if (feet.Step(f, walker, WalkSpeed) || Time.time - boardBestAt > BoardHeldUp || UnderRoom(her.Position, room))
+            {
+                boarding = false;
+                if (Haul.InShipRoom(her.Position)) return true;
+                // Her steps got her nowhere up: beside you in a puff, as the follower does when held up.
+                var spot = SpotBeside(f, player);
+                Tell($"she cannot come up ({Time.time - boardSince:0.0} s, {boardBest:0.0} m short at best; {Under(f, her.Position)}; the room's floor y {room.bounds.min.y:0.0}): put beside you at {Fmt(spot)} in a puff", her.Position);
+                f.Cues.Trigger("teleport_out");
+                puffInAt = Time.time + 0.12f;
+                puffTo = spot;
+            }
             return true;
         }
+
+        /// <summary>Boarding with no headway (0.3 m nearer its end) for this long, seconds: she is put in the room.</summary>
+        const float BoardHeldUp = 3f;
+
+        /// <summary>Under the ship's room: within its footprint, more than a metre below its floor. No walk
+        /// gets her up from there.</summary>
+        static bool UnderRoom(Vector3 p, Collider room)
+        {
+            var bb = room.bounds;
+            return p.x > bb.min.x && p.x < bb.max.x && p.z > bb.min.z && p.z < bb.max.z && p.y < bb.min.y - 1f;
+        }
+
+        /// <summary>A place beside you in the ship's room: the SDK's spot near you, else at your side.</summary>
+        static Vector3 SpotBeside(FrameContext f, PlayerInfo player)
+        {
+            if (f.TrySpotNear(player.Feet, player.Forward, 1.2f, out var spot) && Haul.InShipRoom(spot)) return spot;
+            return player.Feet + Vector3.Cross(Vector3.up, Flat3(player.Forward)) * 0.9f;
+        }
+
+        /// <summary>For a log: what she stands on (the first thing of her ground below her).</summary>
+        static string Under(FrameContext f, Vector3 p)
+        {
+            if (!f.Raycast(p + Vector3.up * 0.5f, Vector3.down, 6f, out var hit)) return "nothing of her ground under her within 6 m";
+            int layer = hit.collider.gameObject.layer;
+            return $"under her '{hit.collider.name}' on layer {layer} ({LayerMask.LayerToName(layer)}) at y {hit.point.y:0.0}";
+        }
+
+        /// <summary>The puff into the ship's room (Board): she vanishes where she is, appears there a moment
+        /// later. True while it moves her (nothing else does this frame).</summary>
+        bool PuffInto(FrameContext f)
+        {
+            if (!(puffTo is Vector3 to) || puffInAt < 0f) return false;
+            if (Time.time < puffInAt)
+            {
+                f.Params.Set("speed", 0f);
+                return true;
+            }
+            puffInAt = -1f;
+            puffTo = null;
+            f.Her.Position = to;
+            f.Her.Airborne = false;
+            f.Params.Set("speed", 0f);
+            f.Cues.Trigger("teleport_in");
+            puffDoneAt = Time.time + 1f;
+            return true;
+        }
+
+        string toldBoard = "";
+
+        /// <summary>One log line per new boarding state (it is replanned every second).</summary>
+        void Tell(string what, Vector3 her)
+        {
+            if (what == toldBoard) return;
+            toldBoard = what;
+            PluginLog.Info($"board: {what} (she is at {Fmt(her)})");
+        }
+
+        static string Fmt(Vector3 p) => $"({p.x:0.0}, {p.y:0.0}, {p.z:0.0})";
 
         /// <summary>
         /// One frame of walking up to you. True when she is there, or cannot walk on (a wall or a ledge in
@@ -149,6 +256,93 @@ namespace AstraLethal
             if (!f.GroundBelow(her.Position + dir * (step + 0.3f) + Vector3.up, 2.5f, out _)) return true;
             // By her gait, as every walk of hers: she sets off and slows into the stop beside you.
             return feet.StepTo(f, player.Feet - dir * ArriveDistance, WalkSpeed);
+        }
+
+        /// <summary>
+        /// The ship lands or leaves with you in it: she stands in its room beside you and rides it, the
+        /// follower off. On its moving floor the follower ran her on the spot and, held up, teleported her
+        /// where she stood (live check 2026-12-13); a player rides it standing too. She stays where she is
+        /// when already in the room near you, otherwise she is put beside you in a puff of smoke. True while
+        /// she is seated (nothing else moves her this frame).
+        /// </summary>
+        bool Seat(FrameContext f)
+        {
+            var ship = LethalWorld.ShipFloor;
+            var room = LethalWorld.ShipRoom;
+            var phase = LethalWorld.Now;
+            var her = f.Her;
+            bool want = (phase == LethalWorld.Phase.Landing || phase == LethalWorld.Phase.Leaving)
+                && LethalPlayer.InShip && f.Player != null && her.Placed && ship != null && room != null && !carry.Active;
+            if (!want)
+            {
+                if (seated) PluginLog.Info($"ride: she stands up ({phase})");
+                if (seated) FinishPuff(f, force: true);
+                seated = false;
+                return false;
+            }
+            var player = f.Player.Value;
+            if (!seated)
+            {
+                seated = true;
+                puffTo = null; // a puff into the room still in flight: the seat takes her from here
+                Vector3 spot;
+                bool stay = Haul.InShipRoom(her.Position) && Flat(player.Feet - her.Position) <= 6f;
+                if (stay) spot = her.Position;
+                else spot = SpotBeside(f, player);
+                seatLocal = Quaternion.Inverse(ship.rotation) * (spot - ship.position);
+                seatFacingLocal = Quaternion.Inverse(ship.rotation) * Flat3(player.Forward);
+                if (!stay)
+                {
+                    // Out in a puff where she is; the place beside you a moment later (the follower's lead).
+                    f.Cues.Trigger("teleport_out");
+                    puffInAt = Time.time + 0.12f;
+                }
+                PluginLog.Info($"ride: she {(stay ? "stays where she stands" : "is put beside you")} while the ship {(phase == LethalWorld.Phase.Landing ? "lands" : "leaves")} (she is at {Fmt(her.Position)}, you at {Fmt(player.Feet)})");
+            }
+            if (puffInAt >= 0f)
+            {
+                if (Time.time < puffInAt)
+                {
+                    // Still vanishing where she was: she rides the ship there for this moment.
+                    f.Params.Set("speed", 0f);
+                    her.Airborne = false;
+                    return true;
+                }
+                puffInAt = -1f;
+                f.Cues.Trigger("teleport_in");
+                puffDoneAt = Time.time + 1f;
+            }
+            her.Position = ship.position + ship.rotation * seatLocal;
+            var facing = ship.rotation * seatFacingLocal;
+            facing.y = 0;
+            if (facing.sqrMagnitude > 1e-4f) her.Facing = facing.normalized;
+            her.Airborne = false;
+            f.Params.Set("speed", 0f);
+            return true;
+        }
+
+        /// <summary>Lets her arrival's smoke go a second after it (teleport_done), or at once when the ride ends.</summary>
+        void FinishPuff(FrameContext f, bool force)
+        {
+            if (puffInAt >= 0f && force)
+            {
+                // The ride ended between the puff's two halves: she arrives where the frame puts her.
+                puffInAt = -1f;
+                f.Cues.Trigger("teleport_in");
+                puffDoneAt = Time.time + 1f;
+                return;
+            }
+            if (puffDoneAt >= 0f && Time.time >= puffDoneAt)
+            {
+                puffDoneAt = -1f;
+                f.Cues.Trigger("teleport_done");
+            }
+        }
+
+        static Vector3 Flat3(Vector3 v)
+        {
+            v.y = 0;
+            return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward;
         }
 
         /// <summary>The ship moves (landing, leaving) and the follower knows no moving floor: in the ship she

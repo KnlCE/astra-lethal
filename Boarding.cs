@@ -19,6 +19,9 @@ namespace AstraLethal
         /// <summary>How far inside the room's edge the step in is, metres.</summary>
         const float InsideBy = 1f;
 
+        /// <summary>Why the last <see cref="Plan"/> or <see cref="Door"/> found no way (for a log).</summary>
+        public static string Why { get; private set; } = "";
+
         static readonly NavPath.Options Way = WayOptions();
 
         static NavPath.Options WayOptions()
@@ -50,13 +53,13 @@ namespace AstraLethal
             if (!Door(out var outside, out var inside)) return false;
             if (toIn)
             {
-                if (!NavPath.Find(from, outside, corners, Way)) return false;
+                if (!NavPath.Find(from, outside, corners, Way)) return No($"no mesh way to the ground outside its open side {F(outside)}: {NavPath.Explain(from, outside, Way)}");
                 corners.Add(inside);
                 corners.Add(to);
                 return true;
             }
             var rest = new List<Vector3>();
-            if (!NavPath.Find(outside, to, rest, Way)) return false;
+            if (!NavPath.Find(outside, to, rest, Way)) return No($"no mesh way from the ground outside its open side {F(outside)}: {NavPath.Explain(outside, to, Way)}");
             corners.Add(from);
             corners.Add(inside);
             corners.AddRange(rest);
@@ -71,12 +74,12 @@ namespace AstraLethal
         {
             outside = inside = default;
             var room = LethalWorld.ShipRoom;
-            if (room == null) return false;
+            if (room == null) return No("no ship room");
             var b = room.bounds;
             int mask = Sight.Walls;
-            if (mask == 0) return false;
+            if (mask == 0) return No("no wall mask yet");
             var top = new Vector3(b.center.x, b.max.y, b.center.z);
-            if (!Physics.Raycast(top, Vector3.down, out var floor, b.size.y + 1f, mask, QueryTriggerInteraction.Ignore)) return false;
+            if (!Physics.Raycast(top, Vector3.down, out var floor, b.size.y + 1f, mask, QueryTriggerInteraction.Ignore)) return No($"no floor under the room's top {F(top)}");
             var eye = floor.point + Vector3.up;
             float reach = Mathf.Max(b.extents.x, b.extents.z) * 2f + OutsideBy;
             var open = Vector3.zero;
@@ -89,15 +92,23 @@ namespace AstraLethal
                 open += dir;
                 count++;
             }
-            if (count == 0 || open.sqrMagnitude < 1e-4f) return false;
+            if (count == 0 || open.sqrMagnitude < 1e-4f) return No($"every side shut: all {Directions} rays from {F(eye)} hit within {reach:0.0} m");
             var side = open.normalized;
             float edge = Edge(b, eye, side);
             var outPoint = eye + side * (edge + OutsideBy);
-            if (!NavPath.Snap(outPoint, 4f, out outside)) return false;
+            if (!NavPath.Snap(outPoint, 4f, out outside)) return No($"the ground outside its open side {F(outPoint)} ({count} of {Directions} rays out) is not on the mesh within 4 m");
             var inPoint = eye + side * Mathf.Max(0f, edge - InsideBy);
             inside = Physics.Raycast(inPoint, Vector3.down, out var at, 2f, mask, QueryTriggerInteraction.Ignore) ? at.point : floor.point;
             return true;
         }
+
+        static bool No(string why)
+        {
+            Why = why;
+            return false;
+        }
+
+        static string F(Vector3 p) => $"({p.x:0.0}, {p.y:0.0}, {p.z:0.0})";
 
         /// <summary>How far from <paramref name="p"/> (inside <paramref name="b"/>) along the flat
         /// <paramref name="dir"/> the box's side is, metres.</summary>
