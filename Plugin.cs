@@ -42,6 +42,7 @@ namespace AstraLethal
 
         LethalLink lethalLink;
         BepInEx.Configuration.ConfigEntry<float> lookFloor;
+        BepInEx.Configuration.ConfigEntry<bool> nightVisionLightsHer;
         System.DateTime configWritten;
         float nextConfigLook;
 
@@ -69,7 +70,9 @@ namespace AstraLethal
             // The player's night vision lights the walls, not her. IgnoreLights is the foundation's from
             // 0.11.1: found by name until this integration builds against it.
             var ignoreLights = typeof(GameIntegration).GetMethod("IgnoreLights", new[] { typeof(System.Func<Light, bool>) });
-            if (ignoreLights != null) ignoreLights.Invoke(astra, new object[] { (System.Func<Light, bool>)LethalPlayer.IsNightVision });
+            nightVisionLightsHer = Config.Bind("Look", "NightVisionLightsHer", false,
+                "Whether your night vision (the light round you that shows the walls near you in the dark) lights her too. Read again while the game runs when this file changes.");
+            if (ignoreLights != null) ignoreLights.Invoke(astra, new object[] { (System.Func<Light, bool>)(l => !nightVisionLightsHer.Value && LethalPlayer.IsNightVision(l)) });
             else Logger.LogInfo("this Astra foundation cannot leave a light out (IgnoreLights, 0.11.1): the player's night vision lights her too");
             var orders = new Orders();
             var carry = new Carry(astra, Config);
