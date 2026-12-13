@@ -53,7 +53,7 @@ namespace AstraLethal
             catch (Exception e) { PluginLog.WarnOnce("fog survey", $"fog survey failed: {e.GetType().Name}: {e.Message}"); }
         }
 
-        static readonly string[] Grading = { "Tonemapping", "Exposure", "ColorAdjustments", "WhiteBalance", "LiftGammaGain", "ShadowsMidtonesHighlights", "SplitToning", "ChannelMixer", "ColorCurves", "Bloom" };
+        static readonly string[] Grading = { "Tonemapping", "Exposure", "ColorAdjustments", "WhiteBalance", "LiftGammaGain", "ShadowsMidtonesHighlights", "SplitToning", "ChannelMixer", "ColorCurves", "Bloom", "MotionBlur" };
         static readonly Type ParameterType = Type.GetType("UnityEngine.Rendering.VolumeParameter, Unity.RenderPipelines.Core.Runtime");
 
         /// <summary>What the camera's own volume stack does to the picture after the fog: the tonemapper
@@ -85,7 +85,13 @@ namespace AstraLethal
                 }
                 if (set.Length > 0) sb.Append(sb.Length > 0 ? " | " : "").Append(name).Append(": ").Append(set);
             }
-            return sb.Length > 0 ? sb.ToString() : "nothing set";
+            // The camera's anti-aliasing: TAA reprojects the frame with motion vectors her picture never
+            // writes, so whether she can be drawn before the game's post-processing depends on it.
+            Component data = null;
+            foreach (var c in cam.GetComponents<Component>())
+                if (c != null && c.GetType().Name == "HDAdditionalCameraData") { data = c; break; }
+            sb.Append(sb.Length > 0 ? " | " : "").Append($"camera anti-aliasing {(data != null ? $"{Get(data, "antialiasing")}" : "none (no HDAdditionalCameraData)")}");
+            return sb.ToString();
         }
 
         static string Volumes()
