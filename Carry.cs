@@ -43,6 +43,9 @@ namespace AstraLethal
         /// <summary>Reaching down for a piece (the pack's <c>lc_pick_up</c>): it leaves the floor this long
         /// in, and she walks on at the end, seconds.</summary>
         const float TakeAt = 0.6f, PickFor = 1.1f;
+        /// <summary>This near you (and on your side of the facility's doors) she takes what you give her
+        /// out of your hands, before it reaches the floor, metres.</summary>
+        const float TakeWithin = 3.5f;
         /// <summary>Not drawn for this long: the job ends, seconds.</summary>
         const float UndrawnFor = 1.5f;
         /// <summary>One leg of the way (to a door, to the piece, to the ship) takes at most this long,
@@ -68,6 +71,8 @@ namespace AstraLethal
         readonly List<Mesh> baked = new List<Mesh>();
 
         Component piece;
+        // The next piece is the one you give her from your hands (from_me).
+        bool fromHands;
         To to;
         bool holding;
         Leg leg;
@@ -136,6 +141,7 @@ namespace AstraLethal
             var you = LethalPlayer.Body;
             if (you == null) return Refusal.NothingThere;
             queue.Clear();
+            fromHands = false;
             if (what == What.FromYou)
             {
                 // In the ship's room what you hold is in the ship already: drop it yourself.
@@ -146,6 +152,7 @@ namespace AstraLethal
                 if (Haul.Held(item)) return Refusal.Busy;
                 if (Haul.InShip(item)) return Refusal.NothingThere;
                 queue.Add(item);
+                fromHands = true;
             }
             else
             {
@@ -245,11 +252,29 @@ namespace AstraLethal
                 legSince = Time.time;
                 // A piece on the other side of the facility's doors (the next one of all_near, after she
                 // took the last one out): through the door that leads nearest to it first.
+                if (TakeFromHands(next)) return;
                 leg = Scrap.InFactory(next) != herInside && Doors.Best(herAt, herInside, next.transform.position, out door)
                     ? Leg.DoorIn : Leg.ToPiece;
                 return;
             }
             End("done");
+        }
+
+        /// <summary>The piece you just gave her, when she is near you: she takes it out of your hands at
+        /// once, before it reaches the floor. In the live check of 2026-12-13 it fell first and she walked
+        /// to it and bent down for it, which read as "she does not take it from me".</summary>
+        bool TakeFromHands(Component next)
+        {
+            bool given = fromHands;
+            fromHands = false;
+            var you = LethalPlayer.Body;
+            if (!given || you == null || Scrap.InFactory(next) != herInside) return false;
+            float d = Vector3.Distance(you.position, herAt);
+            if (d > TakeWithin) return false;
+            leg = Leg.Picking;
+            pickSince = Time.time - TakeAt; // taken this frame: no bending down to the floor
+            PluginLog.Info($"carry: she takes it out of your hands, {d:0.0} m from you");
+            return true;
         }
 
         // ---- every frame she is drawn (her brain) -------------------------------------------------------
@@ -544,9 +569,6 @@ namespace AstraLethal
             handFrameSum = handStepMax = handFarthest = 0f;
         }
 
-        /// <summary>One frame along the way to <paramref name="to"/> (the moon's or the facility's
-        /// NavMesh, <see cref="NavPath"/>); true when she is there. Where the mesh has no way (the ship's
-        /// floor may be off it), the straight line.</summary>
         /// <summary>The path's ends may be 3 m off the mesh: a piece on a shelf, a spot on the ship's
         /// floor (which may not be on the moon's mesh).</summary>
         static readonly NavPath.Options Way = WayOptions();
@@ -558,6 +580,9 @@ namespace AstraLethal
             return o;
         }
 
+        /// <summary>One frame along the way to <paramref name="to"/> (the moon's or the facility's
+        /// NavMesh, <see cref="NavPath"/>); true when she is there. Where the mesh has no way (the ship's
+        /// floor may be off it), the straight line.</summary>
         bool Walk(FrameContext f, Vector3 to, float speed)
         {
             var her = f.Her;
@@ -591,7 +616,8 @@ namespace AstraLethal
         bool Plan(Vector3 from, Vector3 to)
         {
             bool found = Boarding.Plan(from, to, corners, out bool aboard);
-            return aboard ? found : NavPath.Find(from, to, corners, Way);
+            if (aboard) return found;
+            return Ways.Find(from, to, corners, Way);
         }
 
         /// <summary>This near the goal (flat), with no more than <see cref="ReachUp"/> between the heights,

@@ -53,13 +53,13 @@ namespace AstraLethal
             if (!Door(out var outside, out var inside)) return false;
             if (toIn)
             {
-                if (!NavPath.Find(from, outside, corners, Way)) return No($"no mesh way to the ground outside its open side {F(outside)}: {NavPath.Explain(from, outside, Way)}");
+                if (!Ways.Find(from, outside, corners, Way)) return No($"no mesh way to the ground outside its open side {F(outside)}: {NavPath.Explain(from, outside, Way)}");
                 corners.Add(inside);
                 corners.Add(to);
                 return true;
             }
             var rest = new List<Vector3>();
-            if (!NavPath.Find(outside, to, rest, Way)) return No($"no mesh way from the ground outside its open side {F(outside)}: {NavPath.Explain(outside, to, Way)}");
+            if (!Ways.Find(outside, to, rest, Way)) return No($"no mesh way from the ground outside its open side {F(outside)}: {NavPath.Explain(outside, to, Way)}");
             corners.Add(from);
             corners.Add(inside);
             corners.AddRange(rest);
