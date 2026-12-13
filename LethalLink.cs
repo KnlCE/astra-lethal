@@ -33,6 +33,7 @@ namespace AstraLethal
         readonly GameLink link;
         readonly Orders orders;
         readonly Carry carry;
+        readonly Guide guide;
         readonly ManualLogSource log;
 
         State state = State.Out;
@@ -46,13 +47,15 @@ namespace AstraLethal
         int quotaSeen = -1;
         bool quotaMetSeen;
 
-        public LethalLink(GameIntegration astra, Orders orders, Carry carry, ManualLogSource log)
+        public LethalLink(GameIntegration astra, Orders orders, Carry carry, Guide guide, ManualLogSource log)
         {
             link = astra.Link;
             this.orders = orders;
             this.carry = carry;
+            this.guide = guide;
             this.log = log;
             link.Tool("move", a => Her(() => Move(a.Str("to"))))
+                .Tool("guide", a => Her(() => GuideTo(a.Str("to"))))
                 .Tool("get_status", _ => InGame(Status))
                 .Tool("scrap_report", a => InGame(() => ScrapReport(a.Str("scope"))))
                 .Tool("threats_nearby", _ => InGame(ThreatsNearby))
@@ -73,10 +76,17 @@ namespace AstraLethal
                 log.LogInfo($"Astra Link for Lethal Company: carrying ended ({why}, {progress} in the ship)");
                 link.Event("work_ended", new LinkData().Set("reason", why).Set("progress", progress));
             };
+            // How her leading you ended, when you did not stop it yourself.
+            guide.Ended += why =>
+            {
+                log.LogInfo($"Astra Link for Lethal Company: leading you ended ({why})");
+                link.Event("work_ended", new LinkData().Set("reason", why));
+            };
             orders.Allowed = () => link.Live && link.Grants.HasTool("move");
             link.GrantsChanged += g =>
             {
                 if (!g.HasTool("move")) orders.Reset();
+                if (!g.HasTool("guide")) guide.Abort("stopped");
             };
             link.Ended += why =>
             {
@@ -143,8 +153,9 @@ namespace AstraLethal
             var player = LethalPlayer.Locate();
             if (player == null) return LinkResult.Refuse(LinkRefusal.Busy);
             var d = new LinkData().Set("doing", to);
-            // Told where to be, she leaves what she carries (you asked: no work_ended).
+            // Told where to be, she leaves what she carries or where she led you (you asked: no work_ended).
             carry.Abort("stopped", tell: false);
+            guide.Abort("stopped", tell: false);
             switch (to)
             {
                 case "follow":
@@ -161,11 +172,43 @@ namespace AstraLethal
             return LinkResult.Done(d);
         }
 
+        /// <summary><c>guide</c>: she leads you out of the facility, to its main entrance or a fire exit, or
+        /// to the ship, walking ahead and waiting for you. What she carries she leaves (you asked).</summary>
+        LinkResult GuideTo(string to)
+        {
+            Guide.Where w;
+            switch (to)
+            {
+                case "exit": w = Guide.Where.Exit; break;
+                case "main_entrance": w = Guide.Where.MainEntrance; break;
+                case "fire_exit": w = Guide.Where.FireExit; break;
+                case "ship": w = Guide.Where.Ship; break;
+                default: return LinkResult.Refuse(LinkRefusal.BadArgs);
+            }
+            if (!orders.HerPlaced) return LinkResult.Refuse(LinkRefusal.Busy);
+            carry.Abort("stopped", tell: false);
+            guide.Abort("stopped", tell: false);
+            switch (guide.Start(w, orders.HerPosition, out float metres, out bool throughDoor))
+            {
+                case Guide.Refusal.None:
+                    orders.Follow();
+                    return LinkResult.Done(new LinkData().Set("to", to).Set("distance_m", Mathf.Round(metres)).Set("through_door", throughDoor));
+                case Guide.Refusal.Busy: return LinkResult.Refuse(LinkRefusal.Busy);
+                case Guide.Refusal.NotHere: return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+                default: return LinkResult.Refuse(LinkRefusal.Failed);
+            }
+        }
+
         /// <summary>End all of her work for you, said back as what she was doing. Asked (the stops tool):
         /// its result says it. Any other reason (a lost permission, the session's end): work_ended says it.</summary>
         LinkResult StopWork(string why)
         {
-            string was = Job(carry) is var j && j != "idle" ? j : "nothing";
+            string was = Job(carry, guide) is var j && j != "idle" ? j : "nothing";
+            if (guide.Active)
+            {
+                guide.Abort("stopped", tell: why != "asked");
+                log.LogInfo($"Astra Link for Lethal Company: her leading you stopped ({why})");
+            }
             if (carry.Active)
             {
                 carry.Abort("stopped", tell: why != "asked");
@@ -190,6 +233,7 @@ namespace AstraLethal
             switch (carry.Start(w, orders.HerPosition, out int count, out int value))
             {
                 case Carry.Refusal.None:
+                    guide.Abort("stopped", tell: false);
                     PluginLog.Info($"Astra Link for Lethal Company: carrying {count} piece(s) worth {value} to the ship ({what})");
                     return LinkResult.Done(new LinkData().Set("count", count).Set("value", value));
                 case Carry.Refusal.Busy: return LinkResult.Refuse(LinkRefusal.Busy);
@@ -221,6 +265,7 @@ namespace AstraLethal
             switch (carry.Sell(pieces, orders.HerPosition, out int count, out int value))
             {
                 case Carry.Refusal.None:
+                    guide.Abort("stopped", tell: false);
                     PluginLog.Info($"Astra Link for Lethal Company: selling {count} piece(s) worth {value} ({what})");
                     return LinkResult.Done(new LinkData().Set("count", count).Set("value", value)
                         .Set("pays", Quota.Pays(value, LethalWorld.BuyingRate)));
@@ -250,6 +295,7 @@ namespace AstraLethal
             switch (carry.Bring(item, orders.HerPosition))
             {
                 case Carry.Refusal.None:
+                    guide.Abort("stopped", tell: false);
                     int far = you != null ? Mathf.RoundToInt(Vector3.Distance(item.transform.position, you.position)) : 0;
                     PluginLog.Info($"Astra Link for Lethal Company: bringing '{item.name}' ({far} m)");
                     return LinkResult.Done(new LinkData().Set("distance", far));
@@ -261,7 +307,8 @@ namespace AstraLethal
         }
 
         /// <summary>The context's <c>job</c>.</summary>
-        static string Job(Carry carry) => !carry.Active ? "idle"
+        static string Job(Carry carry, Guide guide) => guide.Active ? "guiding"
+            : !carry.Active ? "idle"
             : carry.Going == Carry.To.Counter ? "selling"
             : carry.Going == Carry.To.You ? "bringing"
             : "carrying";
@@ -445,6 +492,7 @@ namespace AstraLethal
             link.Alone(game && LethalWorld.Alone);
             Ship.Step();
             carry.Watch(link.Live && link.Acts);
+            guide.Watch(link.Live);
             // Once per moon, a while after landing (the facility's mesh is baked by then): where the mesh is.
             if (LethalWorld.Now == LethalWorld.Phase.Landed && !LethalWorld.AtCompany)
             {
@@ -561,7 +609,7 @@ namespace AstraLethal
                 if (Scrap.InShipToSell(p)) shipScrap += p.Value;
             var body = LethalPlayer.Body;
             int danger = body != null && !LethalPlayer.Dead ? Threats.Near(body.position, LethalPlayer.Inside).Count : 0;
-            string job = Job(carry);
+            string job = Job(carry, guide);
             string key = $"{phase}|{hoursLeft}|{quotaLeft}|{daysLeft}|{shipScrap}|{place}|{danger}|{job}";
             if (key == lastContext) return;
             var d = new LinkData()

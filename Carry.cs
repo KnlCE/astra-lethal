@@ -862,9 +862,11 @@ namespace AstraLethal
             if (!LethalWorld.InGame || LethalPlayer.Dead || !LethalWorld.Alone || !acts) { Abort("stopped"); return; }
             if (Time.time - drawnAt > UndrawnFor) { Abort("stopped"); return; }
             if (Time.time - legSince > LegFor) { Abort("too_far"); return; }
-            if (Threats.Near(herAt, herInside, ThreatReach).Count > 0)
+            var threat = Threats.Near(herAt, herInside, ThreatReach);
+            if (threat.Count > 0)
             {
-                PluginLog.Info(holding ? "Astra dropped what she carried: a creature came close" : "Astra left the scrap: a creature is near");
+                string which = $"{threat.Nearest} {threat.NearestMetres:0.0} m from her{(threat.Count > 1 ? $", {threat.Count} in all" : "")}";
+                PluginLog.Info(holding ? $"Astra dropped what she carried: a creature came close ({which})" : $"Astra left the scrap: a creature is near ({which})");
                 Abort("failed");
             }
         }

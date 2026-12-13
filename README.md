@@ -25,6 +25,8 @@ the game) her AI also:
   sell at the Company to meet the quota with the least wasted (`get_status`, `scrap_report`,
   `threats_nearby`, `quota_plan`);
 - waits, comes or follows when asked (`move`);
+- leads you out of the facility, to its main entrance or a fire exit, or back to the ship, walking
+  ahead and waiting when you fall behind (`guide`);
 - carries scrap into the ship for you, where it counts toward the quota: what you hold, the nearest
   piece, or every piece near you, one at a time; she drops it when a creature comes close or the ship
   begins to leave (`carry_to_ship`);

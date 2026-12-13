@@ -1,0 +1,58 @@
+using UnityEngine;
+
+namespace AstraLethal
+{
+    /// <summary>
+    /// Walking ahead of someone who follows her: how fast she goes by how far behind they are, and when
+    /// she stops and waits for them. Nothing of the game in it: what is near and what is in sight are
+    /// asked by whoever leads.
+    /// </summary>
+    sealed class Lead
+    {
+        /// <summary>Her pace with you close behind, metres a second: your walk is about 4.6, so you keep
+        /// up without running.</summary>
+        public const float Pace = 4f;
+        /// <summary>Her pace with you ahead of her on the way (you know it, or ran on), metres a second.</summary>
+        public const float AheadPace = 4.6f;
+        /// <summary>You this far behind, or out of her sight while farther than <see cref="Near"/>: she
+        /// stops and waits, turned to you, metres.</summary>
+        public const float WaitOver = 9f;
+        /// <summary>Waiting, she goes on once you are this near and in sight; this near she walks at her
+        /// pace, farther she slows so you close up, metres.</summary>
+        public const float Near = 4.5f;
+        /// <summary>Slowing for you, her pace goes down to this share of <see cref="Pace"/>.</summary>
+        const float SlowestShare = 0.6f;
+
+        bool waiting;
+
+        /// <summary>She stands and waits for you.</summary>
+        public bool Waiting => waiting;
+
+        public void Reset() => waiting = false;
+
+        /// <summary>
+        /// Her pace this frame, metres a second; 0 while she waits for you. <paramref name="gap"/>: how far
+        /// you are from her; <paramref name="seen"/>: nothing stands between you; <paramref name="ahead"/>:
+        /// you are nearer where she leads you than she is.
+        /// </summary>
+        public float Step(float gap, bool seen, bool ahead)
+        {
+            if (ahead)
+            {
+                waiting = false;
+                return AheadPace;
+            }
+            if (waiting)
+            {
+                if (gap > Near || !seen) return 0f;
+                waiting = false;
+            }
+            else if (gap > WaitOver || (gap > Near && !seen))
+            {
+                waiting = true;
+                return 0f;
+            }
+            return gap <= Near ? Pace : Mathf.Lerp(Pace, Pace * SlowestShare, (gap - Near) / (WaitOver - Near));
+        }
+    }
+}

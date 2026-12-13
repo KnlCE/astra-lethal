@@ -76,12 +76,13 @@ namespace AstraLethal
             else Logger.LogInfo("this Astra foundation cannot leave a light out (IgnoreLights, 0.11.1): the player's night vision lights her too");
             var orders = new Orders();
             var carry = new Carry(astra, Config);
-            astra.UseBrain(new LethalBrain(orders, carry));
+            var guide = new Guide();
+            astra.UseBrain(new LethalBrain(orders, carry, guide));
             // The way across the moon and the building: the foundation's follower walks round fences and
             // walls on the game's NavMesh instead of straight at you (live check 2026-12-12: she walked
             // into a fence and through the air toward the ship).
             astra.UsePathHint(PathHints.NavMesh);
-            lethalLink = new LethalLink(astra, orders, carry, Logger);
+            lethalLink = new LethalLink(astra, orders, carry, guide, Logger);
             astra.OnFrame(f =>
             {
                 var round = StartOfRoundType.Static<object>("Instance");

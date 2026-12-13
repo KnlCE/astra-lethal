@@ -42,6 +42,14 @@ danger = "low"
 companion = true
 
 [[integration.link.tools]]
+name = "guide"
+description = "Lead the player out of the facility, to its main entrance or a fire exit, or back to the ship, walking ahead and waiting for them"
+params = "astra/tools/guide.json"
+result = "astra/tools/guide.result.json"
+danger = "low"
+companion = true
+
+[[integration.link.tools]]
 name = "get_status"
 description = "The moon, weather, clock, real minutes until the ship leaves, the crew's credits, the player's health and load, the Company's rate"
 params = "astra/tools/get_status.json"

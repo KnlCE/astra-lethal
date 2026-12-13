@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "to"
+  ],
+  "properties": {
+    "to": {
+      "type": "string",
+      "enum": [
+        "exit",
+        "main_entrance",
+        "fire_exit",
+        "ship"
+      ],
+      "description": "exit: the facility's nearest door out (only from inside it); main_entrance: its main entrance; fire_exit: its nearest fire exit (from inside, or from the moon to go in); ship: back to the ship"
+    }
+  }
+}

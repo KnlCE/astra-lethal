@@ -84,6 +84,23 @@ namespace AstraLethal
             return points;
         }
 
+        /// <summary>Every door on this side (<paramref name="inside"/> the facility or out on the moon): its
+        /// spot here, where it comes out, and its id (0: the main entrance, else a fire exit).</summary>
+        public static List<(Way way, int id)> Each(bool inside)
+        {
+            var doors = new List<(Way, int)>();
+            var all = Lethal.All(EntranceTeleport);
+            foreach (var a in all)
+            {
+                if (!(a is Component door) || door == null || IsEntranceToBuilding.Get(door) == inside) continue;
+                var here = EntrancePoint.Get(door);
+                var there = here != null ? Pair(all, door) : null;
+                if (there == null) continue;
+                doors.Add((new Way { Door = here.position, Beyond = there.position }, EntranceId.Get(door, -1)));
+            }
+            return doors;
+        }
+
         /// <summary>The door points out on the moon and their ids (0: the main entrance, else a fire exit), for a log.</summary>
         public static List<(Vector3 at, int id)> OutsideDoors()
         {

@@ -23,6 +23,7 @@ namespace AstraLethal
 
         readonly Orders orders;
         readonly Carry carry;
+        readonly Guide guide;
         // Where the ship was last frame: it moves when it lands and when it leaves.
         Vector3 shipWas;
         Quaternion shipTurnWas = Quaternion.identity;
@@ -49,10 +50,11 @@ namespace AstraLethal
         // This boarding: since when, and the nearest she got to its end (no headway for a while: the puff).
         float boardSince, boardBest, boardBestAt;
 
-        public LethalBrain(Orders orders, Carry carry)
+        public LethalBrain(Orders orders, Carry carry, Guide guide)
         {
             this.orders = orders;
             this.carry = carry;
+            this.guide = guide;
         }
 
         public void Step(FrameContext f)
@@ -72,8 +74,8 @@ namespace AstraLethal
                 orders.HerPosition = f.Her.Position;
                 return;
             }
-            // Carrying for you is all she does while she does it.
-            if (!carry.Step(f)) Decide(f);
+            // Carrying for you, or leading you, is all she does while she does it.
+            if (!carry.Step(f) && !guide.Step(f)) Decide(f);
             if (riding)
             {
                 // A foundation without Her.Carrier measures her speed by how far she moved in the world, so the
