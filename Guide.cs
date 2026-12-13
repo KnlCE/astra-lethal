@@ -118,7 +118,8 @@ namespace AstraLethal
                     // Out of the facility: only from inside it. The main entrance or a fire exit: from
                     // either side (from the moon, to go in).
                     if (to == Where.Exit && !inside) return Refusal.NotHere;
-                    if (!NearestDoor(from, inside, to, out door, out doorId, out metres)) return Refusal.NotHere;
+                    var near = NearestDoor(from, inside, to, out door, out doorId, out metres);
+                    if (near != Refusal.None) return near;
                     goal = door.Door;
                     leg = Leg.ToGoal;
                     break;
@@ -138,22 +139,29 @@ namespace AstraLethal
         }
 
         /// <summary>The door on your side that <paramref name="to"/> names (any, the main entrance, a fire
-        /// exit) nearest you by the mesh's way.</summary>
-        bool NearestDoor(Vector3 from, bool inside, Where to, out Doors.Way way, out int id, out float metres)
+        /// exit) nearest you by the mesh's way: <see cref="Refusal.NotHere"/> when there is no such door on
+        /// your side, <see cref="Refusal.NoWay"/> when there is but the mesh has no way to it.</summary>
+        Refusal NearestDoor(Vector3 from, bool inside, Where to, out Doors.Way way, out int id, out float metres)
         {
             way = default;
             id = -1;
             metres = float.MaxValue;
+            Vector3? unreached = null;
             foreach (var (w, i) in Doors.Each(inside))
             {
                 if (to == Where.MainEntrance && i != 0) continue;
                 if (to == Where.FireExit && i == 0) continue;
-                if (!Length(from, w.Door, out float d) || d >= metres) continue;
+                if (!Length(from, w.Door, out float d)) { unreached = unreached ?? w.Door; continue; }
+                if (d >= metres) continue;
                 metres = d;
                 way = w;
                 id = i;
             }
-            return id >= 0;
+            if (id >= 0) return Refusal.None;
+            metres = 0f;
+            if (unreached is Vector3 at) return NoWay(from, at);
+            PluginLog.Info($"guide: no {Word(to)} {(inside ? "inside" : "outside")} on {LethalWorld.Moon}");
+            return Refusal.NotHere;
         }
 
         /// <summary>How long the mesh's way from <paramref name="a"/> to <paramref name="b"/> is.</summary>
@@ -302,6 +310,17 @@ namespace AstraLethal
             return way.Count > 0 ? way[way.Count - 1] : Vector3.zero;
         }
 
+        /// <summary>Where <paramref name="at"/> is from where you look, flat, for a log: ", 40° to your right".</summary>
+        static string Bearing(Vector3 at)
+        {
+            var cam = Camera.main;
+            if (cam == null) return "";
+            var look = cam.transform.forward;
+            var to = at - cam.transform.position;
+            float deg = Vector2.SignedAngle(new Vector2(to.x, to.z), new Vector2(look.x, look.z));
+            return Mathf.Abs(deg) < 5f ? ", straight ahead of you" : $", {Mathf.Abs(deg):0}° to your {(deg > 0 ? "right" : "left")}";
+        }
+
         /// <summary>One frame ahead of you toward <paramref name="to"/>, at the pace <see cref="Lead"/>
         /// sets, or waiting turned to you; true when she is there.</summary>
         bool Ahead(FrameContext f, Vector3 to, Vector3 you)
@@ -313,7 +332,7 @@ namespace AstraLethal
             if (lead.Waiting != wasWaiting && (lead.Waiting || toldWait))
             {
                 toldWait = lead.Waiting;
-                PluginLog.Info(lead.Waiting ? $"guide: you are {gap:0} m behind{(Sight.Clear(herAt, you) ? "" : ", out of her sight")}: she waits for you" : "guide: you caught up; she goes on");
+                PluginLog.Info(lead.Waiting ? $"guide: you are {gap:0} m behind{(Sight.Clear(herAt, you) ? "" : ", out of her sight")}: she waits for you{Bearing(herAt)}" : "guide: you caught up; she goes on");
             }
             if (pace <= 0f)
             {

@@ -19,7 +19,25 @@ namespace AstraLethal
         /// <paramref name="corners"/>; else the way from <paramref name="to"/> back to her, walked
         /// backwards, when it ends where she stands.</summary>
         public static bool Find(Vector3 from, Vector3 to, List<Vector3> corners, NavPath.Options o)
-            => NavPath.Find(from, to, corners, o) || Backwards(from, to, corners, o);
+            => NavPath.Find(from, to, corners, o) || Short(from, to, corners, o) || Backwards(from, to, corners, o);
+
+        /// <summary>
+        /// No whole way to <paramref name="to"/>, but the part the mesh has ends at it: its point
+        /// snapped to a piece of the mesh the rest does not reach. Experimentation's main entrance: its
+        /// point snaps to the ground under its platform, 2.8 m down, and the way from the ship stops on
+        /// the platform 0.1 m from the door.
+        /// </summary>
+        static bool Short(Vector3 from, Vector3 to, List<Vector3> corners, NavPath.Options o)
+        {
+            corners.Clear();
+            if (!Partial(from, to, o.Snap) || back.Count == 0) return false;
+            var end = back[back.Count - 1];
+            if (new Vector2(end.x - to.x, end.z - to.z).magnitude > EndFlat || Mathf.Abs(end.y - to.y) > EndUp) return false;
+            corners.AddRange(back);
+            if ((end - to).sqrMagnitude > 0.01f) corners.Add(to);
+            PluginLog.Info($"way: no whole one from ({from.x:0.0}, {from.y:0.0}, {from.z:0.0}) to ({to.x:0.0}, {to.y:0.0}, {to.z:0.0}), but its part on the mesh ends {Vector3.Distance(end, to):0.0} m from it ({corners.Count} corners)");
+            return true;
+        }
 
         /// <summary>
         /// No way from <paramref name="from"/> to <paramref name="to"/>, but one the other way that ends
