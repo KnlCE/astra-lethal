@@ -729,7 +729,9 @@ namespace AstraLethal
                 PluginLog.Info($"carry: out of your sight she comes out at the goal {Fmt(to)} ({leg})");
                 Puffs.Start(f, feet, to, dir, $"carry: no way on the mesh, out at the goal ({leg})");
                 herAt = to;
-                return true;
+                // There once her puff has put her there (the next step finds her within reach): nothing goes
+                // on from where she vanished.
+                return false;
             }
             feet.Place(f, her.Position, dir);
             return false;
