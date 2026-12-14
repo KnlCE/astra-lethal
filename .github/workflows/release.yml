@@ -51,6 +51,13 @@ env:
   FOUNDATION_ASSET_URL: "https://github.com/mihailinl/astra-bepinex/releases/download/v0.11.0/astra-gi.zip"
   FOUNDATION_ASSET_SHA256: "0c2a6c85dab28cfb4425e6a31d5d01436ee0993b3910b360d4f56058799b004c"
 
+  # The catalogue's own check of a release (astra-game-launcher's gi-probe, Linux x64): a zip it
+  # refuses is refused for good once tagged, so it runs before anything is published. Bump the
+  # three together (the digest is in that release's gi-probe-linux-x64.sha256).
+  GI_PROBE_VERSION: "0.7.0"
+  GI_PROBE_URL: "https://github.com/mihailinl/astra-game-launcher/releases/download/v0.7.0/gi-probe-linux-x64"
+  GI_PROBE_SHA256: "90d2e3f0a225c57509bf0d43142a228fad600b7f923ec9c2e6a4ccb214874856"
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -128,11 +135,26 @@ jobs:
       - name: List astra-gi.zip's entries
         run: unzip -l astra-gi.zip
 
-      # Future (K4): a `gi-probe compat` check against this release's zip, once
-      # astra-game-launcher 0.5.0 ships the gi-probe binary (dev plan lane L/F). Until then there
-      # is nothing to run it with.
-      # - name: Check compatibility (gi-probe compat)
-      #   run: gi-probe compat --zip astra-gi.zip
+      # Before attesting or publishing: one finding of any kind stops the release (stored media,
+      # the Link limits, the manifest — what the catalogue would refuse after the tag).
+      - name: Check astra-gi.zip as the catalogue does (gi-probe check)
+        run: |
+          curl -fsSL -o gi-probe "${{ env.GI_PROBE_URL }}"
+          echo "${{ env.GI_PROBE_SHA256 }}  gi-probe" | sha256sum -c -
+          chmod +x gi-probe
+          ./gi-probe --version
+          ./gi-probe check astra-gi.zip --provenance first-party --foundation foundation.zip > gi-probe.json || true
+          python3 - <<'EOF'
+          import json, sys
+          try:
+              r = json.load(open("gi-probe.json"))
+          except ValueError:
+              sys.exit("gi-probe printed no report: " + open("gi-probe.json").read()[:400])
+          for f in r["findings"]:
+              print(f"::error::gi-probe {f['code']}: {f['detail']}")
+          ok = r["verdict"] == "pass" and not r["findings"]
+          sys.exit(0 if ok else f"gi-probe: verdict {r['verdict']}, {len(r['findings'])} finding(s)")
+          EOF
 
       - name: Resolve release mode
         id: mode

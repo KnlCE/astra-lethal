@@ -142,10 +142,11 @@ danger = "low"
 stops = true
 companion = true
 
+# Her job ended by itself (done, too far, failed, stopped): Astra speaks of it in a turn of its own (link-v1
+# §5 "work_ended"), so it is never `speaks`.
 [[integration.link.events]]
 name = "work_ended"
 data = "astra/events/work_ended.json"
-speaks = true
 
 [[integration.link.events]]
 name = "session_started"
