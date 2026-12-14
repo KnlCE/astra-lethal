@@ -131,7 +131,7 @@ namespace AstraLethal
             herInside = Doors.Inside(herPosition) ?? inside;
             walking = reached = noWay = toldWait = false;
             walker.Clear();
-            lead.Reset();
+            ResetLead();
             drawnAt = Time.time;
             active = true;
             PluginLog.Info($"guide: to {Word(to)}{(doorId >= 0 ? $" (door {doorId})" : "")} at {Fmt(goal)}, your way {metres:0} m{(throughDoor ? " through the facility's door" : "")}; she starts {Vector3.Distance(from, herPosition):0} m from you, {(herInside ? "inside" : "outside")} (you {(inside ? "inside" : "outside")})");
@@ -223,7 +223,7 @@ namespace AstraLethal
                     {
                         leg = Leg.ToGoal;
                         walking = reached = false;
-                        lead.Reset();
+                        ResetLead();
                         PluginLog.Info("guide: you came through; on to the ship");
                     }
                     break;
@@ -275,7 +275,7 @@ namespace AstraLethal
             herAt = f.Her.Position;
             herInside = inside;
             walking = reached = false;
-            lead.Reset();
+            ResetLead();
             if (where == Where.Ship && inside)
             {
                 if (Doors.Best(herAt, true, goal, out door)) leg = Leg.ToDoor;
@@ -326,13 +326,13 @@ namespace AstraLethal
         bool Ahead(FrameContext f, Vector3 to, Vector3 you)
         {
             float gap = Vector3.Distance(you, herAt);
-            bool ahead = Vector3.Distance(you, to) < Vector3.Distance(herAt, to) - 1.5f;
+            bool ahead = YouAhead(you, to);
             bool wasWaiting = lead.Waiting;
             float pace = lead.Step(gap, Sight.Clear(herAt, you), ahead);
             if (lead.Waiting != wasWaiting && (lead.Waiting || toldWait))
             {
                 toldWait = lead.Waiting;
-                PluginLog.Info(lead.Waiting ? $"guide: you are {gap:0} m behind{(Sight.Clear(herAt, you) ? "" : ", out of her sight")}: she waits for you{Bearing(herAt)}" : "guide: you caught up; she goes on");
+                PluginLog.Info(lead.Waiting ? $"guide: you are {gap:0} m behind her on the way{(Sight.Clear(herAt, you) ? "" : ", out of her sight")}: she waits for you{Bearing(herAt)}" : "guide: you caught up; she goes on");
             }
             if (pace <= 0f)
             {
@@ -340,6 +340,54 @@ namespace AstraLethal
                 return false;
             }
             return Walk(f, to, pace);
+        }
+
+        /// <summary>How often it measures the way you and she each have left, seconds.</summary>
+        const float AheadEvery = 0.5f;
+        /// <summary>You are ahead of her once your way to where she leads is this much shorter than hers, and
+        /// stay ahead until it is within <see cref="AheadUntil"/> of hers (she does not flicker between the
+        /// two), metres.</summary>
+        const float AheadBy = 3f, AheadUntil = 0.5f;
+
+        readonly List<Vector3> measure = new List<Vector3>();
+        bool youAhead;
+        float aheadAt;
+
+        /// <summary>
+        /// You have less of the way left to <paramref name="to"/> than she has: you ran on ahead, or know the
+        /// way. Measured along the mesh, not in a straight line: a way round a rock or a fence can take you
+        /// farther from the goal as the crow flies while you are ahead on it (in a straight line, she
+        /// waited for you while you were ahead of her). In a straight line only when the mesh has no whole way
+        /// for one of you.
+        /// </summary>
+        bool YouAhead(Vector3 you, Vector3 to)
+        {
+            if (Time.time < aheadAt) return youAhead;
+            aheadAt = Time.time + AheadEvery;
+            bool both = NavPath.Find(you, to, measure, Way);
+            float yours = both ? NavPath.Length(measure) : 0f;
+            both = both && NavPath.Find(herAt, to, measure, Way);
+            float hers = both ? NavPath.Length(measure) : 0f;
+            if (!both)
+            {
+                yours = Vector3.Distance(you, to);
+                hers = Vector3.Distance(herAt, to);
+            }
+            bool was = youAhead;
+            youAhead = youAhead ? yours < hers - AheadUntil : yours < hers - AheadBy;
+            if (youAhead != was)
+                PluginLog.Info(youAhead
+                    ? $"guide: you are ahead of her on the way, {yours:0} m to go against her {hers:0}{(both ? "" : " (in a straight line)")}: she goes after you"
+                    : $"guide: she is ahead of you on the way again, {hers:0} m to go against your {yours:0}");
+            return youAhead;
+        }
+
+        /// <summary>Her lead starts over: she is somewhere new, or you are.</summary>
+        void ResetLead()
+        {
+            lead.Reset();
+            youAhead = false;
+            aheadAt = 0f;
         }
 
         /// <summary>She stands, turned to <paramref name="at"/>.</summary>
