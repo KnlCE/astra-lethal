@@ -94,6 +94,7 @@ namespace AstraLethal
         public void Open(in DoorOnWay door)
         {
             if (!(door.Key is Component d) || d == null) return;
+            PluginLog.Info($"doors: she opens '{door.Name}' at {Fmt(door.At)}");
             OpenOne(d);
             // A double door: both halves, as the way runs through the middle.
             if (TwinDoor.Get(d) is Component twin && twin != null && !IsDoorOpened.Get(twin) && !IsLocked.Get(twin)) OpenOne(twin);
