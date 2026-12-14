@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "count",
+    "value"
+  ],
+  "properties": {
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Pieces she is taking"
+    },
+    "value": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "What they are worth"
+    }
+  }
+}

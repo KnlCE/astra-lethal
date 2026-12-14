@@ -4,3 +4,6 @@ GameDir.props.user
 astra-gi.zip
 bepinex-dist/
 nuget-local/
+foundation/
+*.astrapack
+*.astrapack.part

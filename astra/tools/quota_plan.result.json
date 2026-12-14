@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "quota_left",
+    "met",
+    "enough",
+    "sell_count",
+    "sell_value",
+    "pays",
+    "over",
+    "ship_value"
+  ],
+  "properties": {
+    "quota_left": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Credits still to sell for this quota"
+    },
+    "met": {
+      "type": "boolean",
+      "description": "The quota is met already"
+    },
+    "enough": {
+      "type": "boolean",
+      "description": "The scrap in the ship covers what is left at today's rate"
+    },
+    "sell_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many pieces of the ship's scrap the plan sells (all of it when not enough)"
+    },
+    "sell_value": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Their value"
+    },
+    "pays": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "What the Company pays for them today"
+    },
+    "over": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Paid beyond what is left"
+    },
+    "ship_value": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "All the scrap in the ship"
+    }
+  }
+}

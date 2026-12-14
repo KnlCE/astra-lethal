@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "damage",
+    "health"
+  ],
+  "properties": {
+    "damage": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Health points the hit took (of 100)"
+    },
+    "health": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Health left"
+    }
+  }
+}

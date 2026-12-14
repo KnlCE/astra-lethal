@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "to"
+  ],
+  "properties": {
+    "to": {
+      "type": "string",
+      "enum": [
+        "exit",
+        "main_entrance",
+        "fire_exit",
+        "ship"
+      ]
+    },
+    "distance_m": {
+      "type": "number",
+      "minimum": 0,
+      "description": "How long the player's way there is"
+    },
+    "through_door": {
+      "type": "boolean",
+      "description": "The way leads out of the facility through its door first"
+    }
+  }
+}

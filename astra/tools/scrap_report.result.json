@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scope",
+    "count",
+    "total_value"
+  ],
+  "properties": {
+    "scope": {
+      "type": "string",
+      "enum": [
+        "near",
+        "level"
+      ]
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Pieces of scrap lying free, not in the ship"
+    },
+    "total_value": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "nearest_value": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "nearest_m": {
+      "type": "number",
+      "minimum": 0
+    },
+    "nearest_dir": {
+      "type": "string",
+      "enum": [
+        "ahead",
+        "right",
+        "behind",
+        "left"
+      ],
+      "description": "Where the nearest piece is from where the player faces"
+    },
+    "nearest_height": {
+      "type": "string",
+      "enum": [
+        "same",
+        "above",
+        "below"
+      ],
+      "description": "Above or below the player by more than a storey, or about level"
+    },
+    "nearest_two_handed": {
+      "type": "boolean",
+      "description": "The nearest piece takes both hands"
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "outcome",
+    "count",
+    "cost",
+    "percent_off",
+    "credits_left",
+    "arrives"
+  ],
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "bought",
+        "not_enough_credits",
+        "dropship_full",
+        "vehicle_on_way"
+      ],
+      "description": "bought; or nothing bought: too few credits, the dropship would hold over 12, or a vehicle is on its way"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12
+    },
+    "cost": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "What it costs at today's sale"
+    },
+    "percent_off": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Today's sale on it"
+    },
+    "credits_left": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The crew's credits now"
+    },
+    "arrives": {
+      "type": "string",
+      "enum": [
+        "this_landing",
+        "next_landing"
+      ],
+      "description": "The dropship brings it some 40 seconds into this landing, or after the ship next lands on a moon"
+    }
+  }
+}

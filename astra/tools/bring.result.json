@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "distance"
+  ],
+  "properties": {
+    "distance": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How far it is from the player now, metres"
+    }
+  }
+}

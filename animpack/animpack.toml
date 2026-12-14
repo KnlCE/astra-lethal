@@ -1,0 +1,88 @@
+# Astra for Lethal Company's own moves: a GAME PACK (astra-companion docs/animation-packs.md §5 (b)).
+# It switches on by itself while Lethal Company holds her, above whatever pack her character wears,
+# and off when the game lets go. It answers what the game says:
+#
+# - the token `pick_up`, raised once as she reaches down for a piece of scrap she carries to the ship;
+# - the fact `carrying`, every frame: she has a piece in her hands (Carry.cs).
+#
+# Every row is named `lc_…` so it never meets a row of the pack below by accident. The pack carries
+# no clip of its own: every row plays one of the engine's compiled-in GAME MOVES
+# (`builtin:nayu-anims/<file>`, astra-companion src/config/builtin/anims.rs), CC0 clips by Quaternius.
+# Where each comes from and its licence: LICENSES.md. Built into an .astrapack by
+# tools/make-animpack.py; tools/make-astra-gi.sh puts it in the release.
+
+[animpack]
+name    = "Lethal Company: carrying scrap"
+kind    = "vrm"
+uid     = "astra.lethal-company/actions"
+version = "0.1.0"
+owner   = "integration:astra.lethal-company"
+games   = ["astra.lethal-company"]
+
+[parameters]
+speed    = { type = "float", default = 0.0, body_relative = true }
+carrying = { type = "bool", default = false }
+airborne = { type = "bool", default = false }
+
+# ── Clips ─────────────────────────────────────────────────────────────────────
+# Quaternius, Universal Animation Library 2 (CC0), compiled into the engine: the reach down, the carry.
+[[clips]]
+name   = "lc_pick_up"
+file   = "builtin:nayu-anims/ual_work.glb"
+source = "Farm_Harvest"
+speed  = 2.2                      # 2.5 s → 1.1 s: the piece leaves the floor 0.6 s in (Carry.TakeAt)
+fade   = 0.15
+
+[[clips]]
+name   = "lc_carry_walk"
+file   = "builtin:nayu-anims/ual_work.glb"
+source = "Walk_Carry_Loop"
+loop   = true
+
+# ── Picking a piece up: one reach, then back to her default ──────────────────
+[states.lc_pick_up]
+clip = "lc_pick_up"
+loop = false
+[[states.lc_pick_up.transitions]]
+on = "clip_finished"
+to = "@default"
+[[states.lc_pick_up.transitions]]
+when = ["speed > 0.4"]
+to   = "@default"
+cut  = true
+[[states.lc_pick_up.transitions]]
+when = ["airborne"]
+to   = "@default"
+cut  = true
+
+[[any]]
+id = "lc-pick-up"
+on = "pick_up"
+to = "lc_pick_up"
+
+# ── Carrying: a piece of scrap in her hands on the way to the ship ───────────
+# The walk is 0.65 m/s on the library's mannequin; on her shorter legs about 0.6. She walks loaded at
+# up to 2.2 m/s (Carry.LoadedPace, less with a heavy piece), the clip at up to 3.7× its pace.
+[states.lc_carry]
+[[states.lc_carry.variants]]
+loop  = true
+blend = { param = "speed", rate = "match", max_rate = 3.7, points = [
+  { clip = "lc_carry_walk", at = 0.6 },
+] }
+[[states.lc_carry.transitions]]
+when = ["speed < 0.08"]
+to   = "@default"
+[[states.lc_carry.transitions]]
+when = ["!carrying"]
+to   = "@default"
+# Off the ground: back to her default set, whose own edge plays the fall (its `air`); the any-rule
+# below waits for her to land (without it lc_carry held her through a fall).
+[[states.lc_carry.transitions]]
+when = ["airborne"]
+to   = "@default"
+
+[[any]]
+id     = "lc-carry"
+when   = ["carrying", "speed > 0.15", "!airborne"]
+to     = "lc_carry"
+except = ["lc_pick_up"]
