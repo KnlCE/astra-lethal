@@ -7,6 +7,9 @@ version = "0.2.4"
 authors = ["mihailinl"]
 license = "MIT"
 repo = "https://github.com/mihailinl/astra-lethal"
+# The oldest Astra this release runs on: its [[files]] use ${astra_pack_inbox}, which Astra 0.2.7's
+# launcher does not know.
+min_astra = "0.2.8"
 
 # What she does in the game, for the catalogue's page (one line per language, at most 600 characters).
 [integration.description]

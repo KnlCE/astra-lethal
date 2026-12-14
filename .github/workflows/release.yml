@@ -58,6 +58,12 @@ env:
   GI_PROBE_URL: "https://github.com/mihailinl/astra-game-launcher/releases/download/v0.7.0/gi-probe-linux-x64"
   GI_PROBE_SHA256: "90d2e3f0a225c57509bf0d43142a228fad600b7f923ec9c2e6a4ccb214874856"
 
+  # Astra 0.2.7 installs this repository's newest release ("Latest") straight from GitHub, and a
+  # release that needs a newer Astra (min_astra) must not reach it: such a release is published
+  # without the Latest mark, which stays on the last one 0.2.7 runs. "true" only for a release
+  # that runs on every Astra the catalogue still serves.
+  PUBLISH_AS_LATEST: "false"
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -184,4 +190,4 @@ jobs:
         with:
           files: astra-gi.zip
           prerelease: ${{ steps.mode.outputs.prerelease == 'true' }}
-          make_latest: ${{ steps.mode.outputs.prerelease == 'true' && 'false' || 'true' }}
+          make_latest: ${{ steps.mode.outputs.prerelease != 'true' && env.PUBLISH_AS_LATEST == 'true' && 'true' || 'false' }}
