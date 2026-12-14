@@ -10,8 +10,7 @@
 #   CONFIG=<Debug|Release> this repo's own build configuration to ship (default: Release)
 #
 # .github/workflows/release.yml does the same layout in CI, from a BepInEx zip it downloads and
-# verifies by digest and a foundation release asset (still a TODO placeholder there — the
-# foundation has no GitHub release yet).
+# verifies by digest and the foundation's release asset (astra-gi.zip), digest-pinned the same way.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

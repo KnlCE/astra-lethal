@@ -17,6 +17,7 @@ VERSION=$(sed -n 's:.*<AstraVersion>\(.*\)</AstraVersion>.*:\1:p' AstraLethal.cs
 RUNNER=astra-gi.zip
 case "$VERSION" in
   0.10.0) SDK_SHA256=c4f157823f04fa7dc17a2ab1c6f0849c808fa94973cf35f203a6fde11350c0f6; RUNNER_SHA256=c7ea81f88663cdce701f42220e045e773e6e8c8b9c30ab3563b05ecd19bd39f1 ;;
+  0.11.0) SDK_SHA256=6be3e2f75aa600ed1067f106fdf2ef130deb2c23d7de432274835b2333623100; RUNNER_SHA256=0c2a6c85dab28cfb4425e6a31d5d01436ee0993b3910b360d4f56058799b004c ;;
   *) echo "fetch.sh: no digests for Astra '$VERSION' (AstraVersion in AstraLethal.csproj): add its line to this script's table" >&2; exit 1 ;;
 esac
 BASE=https://github.com/mihailinl/astra-bepinex/releases/download/v$VERSION
