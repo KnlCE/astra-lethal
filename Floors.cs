@@ -5,12 +5,12 @@ namespace AstraLethal
 {
     /// <summary>
     /// The floor you stand on is a floor for her too. The game's walls-and-floors mask
-    /// (<c>collidersAndRoomMaskAndDefault</c>) may leave out the layer of a floor you walk on (in the live
-    /// check of 2026-12-11 she fell through the ship's floor over and over, and her follower put her
-    /// back each time): the layer under your feet is added to her ground, and the log says which.
+    /// (<c>collidersAndRoomMaskAndDefault</c>) may leave out the layer of a floor you walk on (she fell
+    /// through the ship's floor over and over, and her follower put her back each time): the layer under
+    /// your feet is added to her ground, and the log says which.
     /// Only a layer your own body collides with is a floor: the game keeps invisible boxes that are
     /// not triggers (its scan nodes, line-of-sight blockers, ladder zones) on layers the player walks
-    /// through, and in the live check of 2026-12-12 she stood on top of them.
+    /// through, and without this rule she stood on top of them.
     /// </summary>
     static class Floors
     {

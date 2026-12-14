@@ -76,7 +76,7 @@ to   = "@default"
 when = ["!carrying"]
 to   = "@default"
 # Off the ground: back to her default set, whose own edge plays the fall (its `air`); the any-rule
-# below waits for her to land (the games coordinator, 2026-12-12: lc_carry held her through a fall).
+# below waits for her to land (without it lc_carry held her through a fall).
 [[states.lc_carry.transitions]]
 when = ["airborne"]
 to   = "@default"

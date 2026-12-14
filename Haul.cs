@@ -72,8 +72,8 @@ namespace AstraLethal
 
         /// <summary>You set down what you hold at your feet, a step ahead (<c>DiscardHeldObject</c> with a
         /// place, as when you put an item on a shelf), where she picks it up. Not the drop key's own drop:
-        /// in the live check of 2026-12-13 that put a piece dropped in the facility on the moon by the ship,
-        /// twice. The item you set down, or null.</summary>
+        /// that put a piece dropped in the facility on the moon by the ship, twice. The item you set down, or
+        /// null.</summary>
         public static Component YouDrop()
         {
             var you = LethalPlayer.Local;
@@ -87,9 +87,9 @@ namespace AstraLethal
             try { place = (Vector3)GetItemFloorPosition.Invoke(item, new object[] { body.position + ahead + Vector3.up }); }
             catch (System.Exception) { }
             if (Mathf.Abs(place.y - body.position.y) > 1.5f) place = body.position + Vector3.up * 0.1f;
-            // The game falls a dropped item from where its transform is to its floor. In the live check of
-            // 2026-12-13 the transform of the item in your hand was by the ship, not in your hand: it fell
-            // from there for ten seconds. It falls from just above its place instead.
+            // The game falls a dropped item from where its transform is to its floor. The transform of
+            // the item in your hand may be by the ship, not in your hand: it then falls from there for ten
+            // seconds. It falls from just above its place instead.
             var was = item.transform.position;
             var held = item.transform.parent;
             item.transform.position = place + Vector3.up * 0.25f;

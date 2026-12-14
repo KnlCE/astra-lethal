@@ -54,9 +54,9 @@ namespace AstraLethal
             astra.UseCamera(() => ActiveCamera.Get(StartOfRoundType.Static<object>("Instance")));
             astra.UsePlayer(_ => LethalPlayer.Locate());
             // Its dark is darker than most games': at the engine's default floor she read as a lit
-            // figure in a pitch-black corridor (live check 2026-10-07), and at a floor of 0.10 still as a
-            // figure you see clearly where you see nothing else (live check 2026-12-13). Nearly none.
-            // A stand setting until a live check settles it: the engine bounds the floor itself (0.05, then
+            // figure in a pitch-black corridor, and at a floor of 0.10 still as a figure you see clearly
+            // where you see nothing else. Nearly none.
+            // A stand setting for now: the engine bounds the floor itself (0.05, then
             // 0.01), and below 0.05 she must be lit nowhere black where the game has light.
             lookFloor = Config.Bind("Look", "Floor", 0.05f,
                 "Her light's floor: how lit she stays where the game has no light at all. Lower = darker in the dark. Read again while the game runs when this file changes.");
@@ -79,7 +79,7 @@ namespace AstraLethal
             var guide = new Guide();
             astra.UseBrain(new LethalBrain(orders, carry, guide));
             // The way across the moon and the building: the foundation's follower walks round fences and
-            // walls on the game's NavMesh instead of straight at you (live check 2026-12-12: she walked
+            // walls on the game's NavMesh instead of straight at you (without it she walked
             // into a fence and through the air toward the ship).
             astra.UsePathHint(PathHints.NavMesh);
             lethalLink = new LethalLink(astra, orders, carry, guide, Logger);

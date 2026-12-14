@@ -41,8 +41,8 @@ namespace AstraLethal
 
         /// <summary>
         /// No way from <paramref name="from"/> to <paramref name="to"/>, but one the other way that ends
-        /// where she stands: walked backwards. Out of Experimentation's main entrance (live check
-        /// 2026-12-13) the door's point snapped to the ground under its platform, a piece of the mesh
+        /// where she stands: walked backwards. Out of Experimentation's main entrance
+        /// the door's point snapped to the ground under its platform, a piece of the mesh
         /// that leads nowhere, and the way to the ship stopped 102 m short; the way from the ship came up
         /// onto the platform and stopped 0.1 m from her. She then walked out of your sight.
         /// </summary>

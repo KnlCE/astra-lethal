@@ -16,7 +16,7 @@ namespace AstraLethal
     /// item (hidden on an anchor at her hand) and, in her hand, its look (<see cref="Look"/>).
     /// <para>
     /// She drops it where she is, and the job ends, when a dangerous creature comes within
-    /// <see cref="ThreatReach"/> of her (the owner's rule, 2026-12-11: she cannot be hurt, the item can be
+    /// <see cref="ThreatReach"/> of her (by design: she cannot be hurt, the item can be
     /// lost), when the ship starts to leave (it is lost, as yours would be; in the ship's room she puts it
     /// down there), when you die, when someone else joins, when her acting in the game is switched off,
     /// when she is not drawn, and when you tell her to stop.
@@ -265,7 +265,7 @@ namespace AstraLethal
         }
 
         /// <summary>The piece you just gave her, when she is near you: she takes it out of your hands at
-        /// once, before it reaches the floor. In the live check of 2026-12-13 it fell first and she walked
+        /// once, before it reaches the floor. Left to the game's drop, it fell first and she walked
         /// to it and bent down for it, which read as "she does not take it from me".</summary>
         bool TakeFromHands(Component next)
         {
@@ -320,7 +320,7 @@ namespace AstraLethal
                     break;
                 case Leg.ToPiece:
                     // Given from your hands, it falls first (the game's drop): where it lies is known once it
-                    // lands. Planned at once, the first carry of the live check of 2026-12-13 went for a spot
+                    // lands. Planned at once, a carry went for a spot
                     // by the ship while you stood inside the facility.
                     if (Haul.Falling(piece) && Time.time - legSince < 2f)
                     {
@@ -387,7 +387,7 @@ namespace AstraLethal
         /// The last leg into the ship's room, when walking will not get her there: she stands under the room
         /// (within its footprint, more than a metre below its floor: the ground under the landed ship), or has
         /// made no headway toward its spot for <see cref="AboardHeldUp"/> within <see cref="AboardNear"/> of it.
-        /// She goes up into it in a puff, as the follower boards (live check 2026-12-14: she stood under the
+        /// She goes up into it in a puff, as the follower boards (without it she stood under the
         /// ship with the piece until you came by). True while it moves her; delivered once she is there.
         /// </summary>
         bool Aboard(FrameContext f)
@@ -566,7 +566,7 @@ namespace AstraLethal
             }
             if (look == null) return;
             // Turned with her body, upright, and placed by its MIDDLE (not its pivot, which may be at one
-            // end: in the live check of 2026-12-13 a bottle held by its pivot stood inside her hip, and her
+            // end: a bottle held by its pivot stood inside her hip, and her
             // own picture hid it from most sides). The grip is the hand bone's frame's, so it is worked out
             // from the same bones every frame.
             if (!astra.TryBone(Bone, out var rp, out var rr))
@@ -603,8 +603,8 @@ namespace AstraLethal
         /// Every second while she holds something, for the log: the game's frame time, what this hand
         /// step costs (the foundation's own placing of the look is a SetPositionAndRotation a picture),
         /// how often the look was hidden and shown, how many frames had no bone to hold it at, and the
-        /// look's renderers (their layer, whether a camera drew them, their bounds). The games
-        /// coordinator asked for it (2026-12-13): her hand's item flickered and she lagged.
+        /// look's renderers (their layer, whether a camera drew them, their bounds). For when
+        /// her hand's item flickers or she lags.
         /// </summary>
         void HandLine(FrameContext f)
         {
@@ -661,7 +661,7 @@ namespace AstraLethal
                 {
                     walker.Clear();
                     // Once per leg, with where she and the goal are and the mesh's own reason (which agent,
-                    // how far off it the ends are): once per moon hid the second one (live check 2026-12-12).
+                    // how far off it the ends are): once per moon hid the second one.
                     if (!toldNoWay)
                     {
                         toldNoWay = true;

@@ -9,7 +9,7 @@ namespace AstraLethal
     /// Across, she walks by the shared <see cref="Walker"/>, which steps her by the SDK's <see cref="Gait"/>:
     /// she picks up speed, slows into a sharp turn and into a stop, one gait for her whatever she walks
     /// for. The walker puts her on the ground under each step at once, so a drop off a ledge was a cut
-    /// and never <see cref="Her.Airborne"/> (live check 2026-12-12: she dropped off ledges with no fall). Here a drop
+    /// and never <see cref="Her.Airborne"/> (she dropped off ledges with no fall). Here a drop
     /// of more than <see cref="FallOver"/> is a fall with gravity, airborne after <see cref="AirAfter"/> as
     /// the foundation's follower is, until she lands. A step up stays the walker's (at most
     /// <see cref="Walker.MaxStepUp"/> a frame). The foundation's footing helper (0.11.1) takes the height

@@ -3,8 +3,8 @@ using UnityEngine;
 namespace AstraLethal
 {
     /// <summary>
-    /// What you can see: where the mesh has no way for her, she does not walk through walls (in the live
-    /// check of 2026-12-12 she did, inside the facility, and took the piece from your hands out of a wall).
+    /// What you can see: where the mesh has no way for her, she does not walk through walls (without this
+    /// she did, inside the facility, and took the piece from your hands out of a wall).
     /// She goes where you do not see her instead.
     /// </summary>
     static class Sight

@@ -9,8 +9,8 @@ namespace AstraLethal
     /// <summary>
     /// For the log, once per moon and side of the facility's doors: the haze this level is built with —
     /// every Volume whose profile has HDRP's Fog (its weight, whether it is global, the fog's own numbers)
-    /// and the Local Volumetric Fog boxes (how many, the densest few). The games coordinator asked for it
-    /// (2026-12-13) to see what the foundation's fog reading meets in Lethal Company's dark. By reflection:
+    /// and the Local Volumetric Fog boxes (how many, the densest few). It shows
+    /// what the foundation's fog reading meets in Lethal Company's dark. By reflection:
     /// this plugin does not compile against HDRP.
     /// </summary>
     static class FogSurvey
@@ -146,7 +146,7 @@ namespace AstraLethal
 
         /// <summary>
         /// Every 10 s, when it changed: how much of her the game's fog leaves between the camera and her
-        /// chest, and what the foundation reads instead (the games coordinator, 2026-12-13). The Fog of
+        /// chest, and what the foundation reads instead. The Fog of
         /// the shared volume stack (VolumeManager.instance.stack, what the foundation reads) and of the
         /// camera's own stack (HDCamera.volumeStack, what HDRP renders with); the height fog's optical
         /// depth along the way, as HDRP computes it (extinction 1/meanFreePath, falling off above

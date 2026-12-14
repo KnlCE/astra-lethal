@@ -6,10 +6,10 @@ namespace AstraLethal
 {
     /// <summary>
     /// The way up into the ship and back down. The ship is not on the moon's mesh (it lands on the moon
-    /// and leaves it): the mesh lies on the ground under it. In the live check of 2026-12-12 the ship's
-    /// spot landed on the mesh 2.1 m below its floor, and she paced the ground under the ship while you
-    /// stood in it. Its open side is found by looking out of its room: she walks the mesh to the ground
-    /// outside that side, then straight in across the floor (and the other way out).
+    /// and leaves it): the mesh lies on the ground under it. The ship's spot lands on the mesh 2.1 m below
+    /// its floor, and without this she paces the ground under the ship while you stand in it. Its open side
+    /// is found by looking out of its room: she walks the mesh to the ground outside that side, then
+    /// straight in across the floor (and the other way out).
     /// </summary>
     static class Boarding
     {

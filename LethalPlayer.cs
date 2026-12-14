@@ -27,7 +27,7 @@ namespace AstraLethal
 
         /// <summary>The player's night vision: a dim light the game keeps on its own player inside the
         /// building, so the walls are faintly seen (SetNightVisionEnabled). Not a lamp of the world: it lit
-        /// her brighter than the walls it is meant for (live check 2026-12-13).</summary>
+        /// her brighter than the walls it is meant for.</summary>
         public static bool IsNightVision(Light light)
         {
             var p = Local;

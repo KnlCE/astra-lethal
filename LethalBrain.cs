@@ -79,7 +79,7 @@ namespace AstraLethal
             if (riding)
             {
                 // A foundation without Her.Carrier measures her speed by how far she moved in the world, so the
-                // ship's own motion made her run on the spot (live check 2026-12-12): her speed is her walk on
+                // ship's own motion made her run on the spot: her speed is her walk on
                 // its floor. One with it measures that itself.
                 if (!Newer.HasCarrier)
                 {
@@ -124,8 +124,8 @@ namespace AstraLethal
 
         /// <summary>
         /// You are in the landed ship and she is on the ground near it: she walks up into it by its open side
-        /// (<see cref="Boarding"/>), as the follower knows no floor off the moon's mesh (in the live check of
-        /// 2026-12-12 she paced the ground under the ship). True while it moves her.
+        /// (<see cref="Boarding"/>), as the follower knows no floor off the moon's mesh (without this
+        /// she paces the ground under the ship). True while it moves her.
         /// </summary>
         bool Board(FrameContext f, PlayerInfo player)
         {
@@ -158,7 +158,7 @@ namespace AstraLethal
                 boarding = true;
             }
             // Arrived only IN the room: beside you on the flat she may stand metres under its floor, which
-            // the follower takes for near (live check 2026-12-13: under the ship, you in it).
+            // the follower takes for near (she under the ship, you in it).
             float left = Vector3.Distance(her.Position, corners[corners.Count - 1]);
             if (left < boardBest - 0.3f)
             {
@@ -268,7 +268,7 @@ namespace AstraLethal
         /// <summary>
         /// The ship lands or leaves with you in it: she stands in its room beside you and rides it, the
         /// follower off. On its moving floor the follower ran her on the spot and, held up, teleported her
-        /// where she stood (live check 2026-12-13); a player rides it standing too. She stays where she is
+        /// where she stood; a player rides it standing too. She stays where she is
         /// when already in the room near you, otherwise she is put beside you in a puff of smoke. True while
         /// she is seated (nothing else moves her this frame).
         /// </summary>
@@ -279,7 +279,7 @@ namespace AstraLethal
             var phase = LethalWorld.Now;
             var her = f.Her;
             // Placed or not: when the ship leaves right after a carry she may be nowhere (out of your sight),
-            // and the follower found no spot on the moving floor until it stopped (live check 2026-12-13).
+            // and the follower found no spot on the moving floor until it stopped.
             bool want = (phase == LethalWorld.Phase.Landing || phase == LethalWorld.Phase.Leaving)
                 && LethalPlayer.InShip && f.Player != null && ship != null && room != null && !carry.Active;
             if (!want)
@@ -400,8 +400,8 @@ namespace AstraLethal
 
         /// <summary>
         /// The ship's motion, for the log once a run of it ends (still for a second): how long it moved,
-        /// how far, its top and mean speed. The games coordinator asked for these (2026-12-12) to carry her
-        /// hair and clothes with a moving floor in the engine.
+        /// how far, its top and mean speed. The engine needs these to carry her
+        /// hair and clothes with a moving floor.
         /// </summary>
         void Measure(Vector3 moved, float dt)
         {

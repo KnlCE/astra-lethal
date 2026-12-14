@@ -142,7 +142,7 @@ namespace AstraLethal
                     return DoorResult.Refused;
                 // What its buttons do: the door's animation, and the round's door state through the round's
                 // own call (StartOfRound.SetDoorsClosedServerRpc, which sets hangarDoorsClosed on every copy).
-                // The animation alone moved nothing (live check 2026-12-13: the sound, an open door, full power).
+                // The animation alone moved nothing (the sound played, the door stayed open, the power full).
                 var round = Lethal.Round;
                 Lethal.Call(PlayDoorAnimation, door, close);
                 if (round == null || !Lethal.Call(SetDoorsClosedServerRpc, round, close)) return DoorResult.Refused;
