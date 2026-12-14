@@ -63,7 +63,8 @@ namespace AstraLethal
                 {
                     float a = start + (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * (Mathf.PI / 6f);
                     var probe = goal + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
-                    if (!Physics.Raycast(probe + Vector3.up * 1.5f, Vector3.down, out var hit, 4f, Walls, QueryTriggerInteraction.Ignore)) continue;
+                    // Her ground (with the floors you stood on): a grating is a floor, not a way down under it.
+                    if (!Physics.Raycast(probe + Vector3.up * 1.5f, Vector3.down, out var hit, 4f, Floors.Mask != 0 ? Floors.Mask : Walls, QueryTriggerInteraction.Ignore)) continue;
                     var at = hit.point;
                     if (Mathf.Abs(at.y - goal.y) > 2.5f) continue;
                     if (!Clear(at, goal) || Seen(at)) continue;

@@ -88,7 +88,9 @@ namespace AstraLethal
         float legSince, drawnAt, pickSince;
         /// <summary>Up into the ship's room in a puff (<see cref="Aboard"/>): when she appears there; -1 = none.
         /// Her nearest yet to the ship's spot, and since when (no headway: the puff).</summary>
-        float puffInAt = -1f, bestLeft = float.MaxValue, bestAt;
+        float bestLeft = float.MaxValue, bestAt;
+        // Her puff up into the ship's room is under way (Aboard): delivered once she is out of it.
+        bool aboarding;
         bool toldPlan;
         Leg lastLeg;
         int carried, carriedValue;
@@ -304,7 +306,7 @@ namespace AstraLethal
                 toldNoWay = false;
                 toldPiece = false;
                 toldPlan = false;
-                puffInAt = -1f;
+                aboarding = false;
                 bestLeft = float.MaxValue;
                 bestAt = Time.time;
             }
@@ -314,7 +316,7 @@ namespace AstraLethal
                 case Leg.DoorIn:
                     if (Walk(f, door.Door, speed))
                     {
-                        Cross(her);
+                        Cross(f);
                         leg = Leg.ToPiece;
                     }
                     break;
@@ -349,7 +351,7 @@ namespace AstraLethal
                 case Leg.DoorOut:
                     if (Walk(f, door.Door, speed))
                     {
-                        Cross(her);
+                        Cross(f);
                         Route();
                     }
                     break;
@@ -373,7 +375,7 @@ namespace AstraLethal
                     }
                     if (to == To.Ship && Aboard(f))
                     {
-                        if (puffInAt < 0f) Deliver();
+                        if (!aboarding) Deliver();
                         break;
                     }
                     if (Walk(f, goal, speed)) Deliver();
@@ -393,21 +395,12 @@ namespace AstraLethal
         bool Aboard(FrameContext f)
         {
             var her = f.Her;
-            if (puffInAt >= 0f)
+            if (aboarding)
             {
-                if (Time.time < puffInAt)
-                {
-                    f.Params.Set("speed", 0f);
-                    return true;
-                }
-                puffInAt = -1f;
-                her.Position = goal;
-                her.Airborne = false;
-                Newer.Cut(her);
-                feet.Reset();
-                herAt = goal;
+                // Her puff put her in the room (Puffs, before this frame): delivered now.
+                aboarding = false;
+                herAt = her.Position;
                 f.Params.Set("speed", 0f);
-                f.Cues.Trigger("teleport_in");
                 return true;
             }
             var room = LethalWorld.ShipRoom;
@@ -424,9 +417,8 @@ namespace AstraLethal
             bool heldUp = Flat(goal - her.Position) <= AboardNear && Time.time - bestAt > AboardHeldUp;
             if (!under && !heldUp) return false;
             PluginLog.Info($"carry: she {(under ? $"stands under the ship (y {her.Position.y:0.0}, its room's floor y {bb.min.y:0.0})" : $"gets no nearer the ship's spot ({Time.time - bestAt:0.0} s, {bestLeft:0.0} m short at best)")}: up into it at {Fmt(goal)} in a puff");
-            f.Cues.Trigger("teleport_out");
-            f.Params.Set("speed", 0f);
-            puffInAt = Time.time + 0.12f;
+            Puffs.Start(f, feet, goal, goal - her.Position, "carry: up into the ship");
+            aboarding = true;
             return true;
         }
 
@@ -435,12 +427,10 @@ namespace AstraLethal
 
         static float Flat(Vector3 v) => new Vector3(v.x, 0, v.z).magnitude;
 
-        /// <summary>Through the facility's door: she comes out on its other side, as you do.</summary>
-        void Cross(Her her)
+        /// <summary>Through the facility's door: she comes out on its other side, as you do, in her puff.</summary>
+        void Cross(FrameContext f)
         {
-            her.Position = door.Beyond;
-            Newer.Cut(her);
-            feet.Reset();
+            Puffs.Start(f, feet, door.Beyond, door.Beyond - door.Door, $"carry: through the facility's door ({leg})");
             herAt = door.Beyond;
             herInside = !herInside;
             walking = false;
@@ -730,18 +720,15 @@ namespace AstraLethal
             if (Sight.HiddenSpotNear(to, out var spot))
             {
                 PluginLog.Info($"carry: out of your sight she comes out at {Fmt(spot)}, {Vector3.Distance(spot, to):0.0} m from the goal ({leg})");
-                her.Position = spot;
-                her.Airborne = false;
-                Newer.Cut(her);
-                feet.Reset();
+                Puffs.Start(f, feet, spot, to - spot, $"carry: no way on the mesh, out by the goal ({leg})");
                 herAt = spot;
                 return false;
             }
             if (!Sight.Seen(to))
             {
                 PluginLog.Info($"carry: out of your sight she comes out at the goal {Fmt(to)} ({leg})");
-                feet.Put(f, to, dir);
-                herAt = her.Position;
+                Puffs.Start(f, feet, to, dir, $"carry: no way on the mesh, out at the goal ({leg})");
+                herAt = to;
                 return true;
             }
             feet.Place(f, her.Position, dir);
@@ -806,6 +793,22 @@ namespace AstraLethal
                     : "no floor under it within 20 m";
                 PluginLog.Info($"nav survey on {moon}: {name} at {Fmt(door)}, {Vector3.Distance(ship, door):0} m from the ship: its point lands {Landing(door, out var doorOn)}; {below}");
                 PluginLog.Info($"nav survey on {moon}: {name} → ship: {Between(doorOn, shipOn)}; ship → {name}: {Between(shipOn, doorOn)}");
+            }
+            // Inside, for every door: the floor under its point and the mesh on that floor, beside where the
+            // mesh's nearest point lands (a grating over a lower floor: the nearest is the one under it).
+            foreach (var (way, id) in Doors.Each(true))
+            {
+                var at = way.Door;
+                string name = id == 0 ? "main entrance" : "fire exit " + id;
+                string floor = Floors.Under(at, 2.5f, out var under)
+                    ? $"its floor {at.y - under.point.y:0.0} m down ('{under.collider.name}', layer {under.collider.gameObject.layer} {LayerMask.LayerToName(under.collider.gameObject.layer)})"
+                    : "no floor of hers under it within 2.5 m";
+                if (Physics.Raycast(at + Vector3.up * 0.5f, Vector3.down, out var any, 20f, ~0, QueryTriggerInteraction.Ignore) && (!Floors.Under(at, 2.5f, out var mine) || mine.collider != any.collider))
+                    floor += $" (the first thing under it, any layer: '{any.collider.name}', layer {any.collider.gameObject.layer} {LayerMask.LayerToName(any.collider.gameObject.layer)}, {at.y - any.point.y:0.0} m down)";
+                string mesh = Ways.AtFloor(at, out var onFloor, out float floorY)
+                    ? $"the floor's mesh at {Fmt(onFloor)}, {Vector3.Distance(at, onFloor):0.0} m"
+                    : $"no mesh on that floor (y {floorY:0.0}) within 2.5 m";
+                PluginLog.Info($"nav survey on {moon}: inside, {name} at {Fmt(at)}: {floor}; {mesh}; its point lands {Landing(at, out _)}");
             }
         }
 
@@ -883,7 +886,7 @@ namespace AstraLethal
         /// <see cref="Ended"/> (not when you asked: the stops tool's result says it).</summary>
         public void Abort(string why, bool tell = true)
         {
-            puffInAt = -1f;
+            aboarding = false;
             if (!Active) return;
             if (holding && piece != null) Haul.Drop(piece, herAt, herInside);
             LetGo();

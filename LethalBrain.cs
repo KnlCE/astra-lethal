@@ -61,6 +61,13 @@ namespace AstraLethal
         {
             orders.Check(LethalPlayer.Local);
             Ride(f);
+            // Her puff (a job moved her more than a step at once): nothing else moves her until she is out.
+            if (Puffs.Tick(f))
+            {
+                orders.HerPlaced = f.Her.Placed;
+                orders.HerPosition = f.Her.Position;
+                return;
+            }
             if (PuffInto(f))
             {
                 orders.HerPlaced = f.Her.Placed;

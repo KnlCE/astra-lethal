@@ -36,9 +36,17 @@ namespace AstraLethal
         /// <summary>Through the door ahead of you, she waits this far along the way on, out of the spot
         /// where you come out, metres.</summary>
         const float WaitOn = 3f;
-        /// <summary>You this far from her on her side of the doors (you ran off, were teleported), or on
-        /// the other side not by her door: she comes up near you, out of your sight, metres.</summary>
+        /// <summary>You this far from her on her side of the doors (you ran off faster than she comes after
+        /// you, were teleported), or on the other side not by her door: she comes up near you in her puff, out
+        /// of your sight, metres (the follower puffs her from 25).</summary>
         const float RejoinOver = 30f;
+        /// <summary>You went off the way (behind her, not ahead on it) this far from her: she stops waiting
+        /// and comes after you along the mesh, at a jog, and leads on from by you, metres. She waits from
+        /// <see cref="Lead.WaitOver"/>; this is farther, so you may stop or turn back first.</summary>
+        const float FetchOver = 15f;
+        /// <summary>Coming after you, the way to you is asked again this often, or once you moved this far
+        /// from where it led, seconds and metres.</summary>
+        const float FetchEvery = 0.5f, FetchMoved = 3f;
         /// <summary>Not drawn for this long: it ends, seconds.</summary>
         const float UndrawnFor = 1.5f;
 
@@ -51,8 +59,9 @@ namespace AstraLethal
 
         Where where;
         Leg leg;
-        bool active, startInside, herInside, walking, reached, noWay, toldWait;
-        Vector3 goal, waitAt, walkingTo, herAt;
+        bool active, startInside, herInside, walking, reached, noWay, toldWait, fetching;
+        Vector3 goal, waitAt, walkingTo, herAt, fetchTo;
+        float fetchAt;
         Doors.Way door;
         int doorId = -1;
         float drawnAt;
@@ -129,7 +138,7 @@ namespace AstraLethal
             herAt = herPosition;
             // Her own side of the facility's doors, not yours: she may not have come through with you.
             herInside = Doors.Inside(herPosition) ?? inside;
-            walking = reached = noWay = toldWait = false;
+            walking = reached = noWay = toldWait = fetching = false;
             walker.Clear();
             ResetLead();
             drawnAt = Time.time;
@@ -198,9 +207,10 @@ namespace AstraLethal
             }
             if (Away(you, inside))
             {
-                Rejoin(f, you, inside);
+                Rejoin(f, you, inside, inside != herInside ? "on the other side of the facility's doors" : $"{Vector3.Distance(you, herAt):0} m from her");
                 return true;
             }
+            if (Fetch(f, you, inside)) return true;
             switch (leg)
             {
                 case Leg.ToDoor:
@@ -239,6 +249,54 @@ namespace AstraLethal
             return true;
         }
 
+        /// <summary>
+        /// You went off the way while she waited for you (behind her, not ahead on it, <see cref="FetchOver"/>
+        /// or more from her, on her side of the facility's doors): she comes after you along the mesh at a
+        /// jog, and once by you leads on. No way to you: she comes up near you in her puff. Without this she
+        /// stood where she waited until you were far, then stood beside you. True while it moves her.
+        /// </summary>
+        bool Fetch(FrameContext f, Vector3 you, bool inside)
+        {
+            if (leg == Leg.Beyond || inside != herInside)
+            {
+                fetching = false;
+                return false;
+            }
+            float gap = Vector3.Distance(you, herAt);
+            if (!fetching)
+            {
+                if (gap <= FetchOver || youAhead) return false;
+                fetching = true;
+                walking = false;
+                // By the facility's door she waited for you there: once by you, she leads you to it again.
+                if (leg == Leg.AtDoor) leg = Leg.ToDoor;
+                PluginLog.Info($"guide: you went off the way, {gap:0} m from her{Bearing(herAt)}: she comes after you");
+            }
+            if (gap <= Lead.Near)
+            {
+                fetching = walking = reached = false;
+                ResetLead();
+                PluginLog.Info($"guide: she is by you again ({gap:0.0} m): she leads on");
+                return false;
+            }
+            if (!walking || Time.time >= fetchAt || Flat(you - fetchTo) > FetchMoved)
+            {
+                fetchTo = you;
+                fetchAt = Time.time + FetchEvery;
+                if (!Plan(f.Her.Position, you))
+                {
+                    fetching = false;
+                    Rejoin(f, you, inside, $"{gap:0} m from her with no way on the mesh to you");
+                    return true;
+                }
+                walker.Set(corners);
+                walkingTo = you;
+                walking = true;
+            }
+            feet.Step(f, walker, Lead.CatchUpPace);
+            return true;
+        }
+
         /// <summary>You are where she leads you.</summary>
         bool Arrived(Vector3 you, bool inside)
         {
@@ -259,8 +317,9 @@ namespace AstraLethal
             return Vector3.Distance(you, herAt) > RejoinOver;
         }
 
-        /// <summary>She comes up near you out of your sight (behind you), and leads on from there.</summary>
-        void Rejoin(FrameContext f, Vector3 you, bool inside)
+        /// <summary>She comes up near you out of your sight (behind you) in her puff, on the floor you stand
+        /// on, and leads on from there. <paramref name="why"/>: for the log.</summary>
+        void Rejoin(FrameContext f, Vector3 you, bool inside, string why)
         {
             var spot = you;
             if (!Sight.HiddenSpotNear(you, out spot))
@@ -268,13 +327,14 @@ namespace AstraLethal
                 var cam = Camera.main;
                 var back = cam != null ? -cam.transform.forward : Vector3.back;
                 back.y = 0;
-                if (!NavPath.Snap(you + back.normalized * 2.5f, 3f, out spot)) spot = you;
+                // The mesh on your floor, never a piece of it under a grating you stand on.
+                if (!Ways.OnFloorNear(you + back.normalized * 2.5f, you.y, out spot)) spot = you;
             }
-            PluginLog.Info($"guide: you are {(inside != herInside ? "on the other side of the facility's doors" : $"{Vector3.Distance(you, herAt):0} m from her")}: she comes up at {Fmt(spot)}, {Vector3.Distance(spot, you):0.0} m from you");
-            feet.Put(f, spot, you - spot);
-            herAt = f.Her.Position;
+            PluginLog.Info($"guide: you are {why}: she comes up at {Fmt(spot)}, {Vector3.Distance(spot, you):0.0} m from you");
+            Puffs.Start(f, feet, spot, you - spot, "guide: up near you");
+            herAt = spot;
             herInside = inside;
-            walking = reached = false;
+            walking = reached = fetching = false;
             ResetLead();
             if (where == Where.Ship && inside)
             {
@@ -289,7 +349,7 @@ namespace AstraLethal
         void Cross(FrameContext f)
         {
             var dir = goal - door.Beyond;
-            feet.Put(f, door.Beyond, dir);
+            Puffs.Start(f, feet, door.Beyond, dir, "guide: through the facility's door ahead of you");
             herAt = door.Beyond;
             herInside = !herInside;
             waitAt = Plan(door.Beyond, goal) ? Along(corners, WaitOn) : door.Beyond;
@@ -364,9 +424,9 @@ namespace AstraLethal
         {
             if (Time.time < aheadAt) return youAhead;
             aheadAt = Time.time + AheadEvery;
-            bool both = NavPath.Find(you, to, measure, Way);
+            bool both = Ways.Measure(you, to, measure, Way);
             float yours = both ? NavPath.Length(measure) : 0f;
-            both = both && NavPath.Find(herAt, to, measure, Way);
+            both = both && Ways.Measure(herAt, to, measure, Way);
             float hers = both ? NavPath.Length(measure) : 0f;
             if (!both)
             {
@@ -450,7 +510,7 @@ namespace AstraLethal
         void End(string why, bool tell = true)
         {
             active = false;
-            walking = reached = noWay = false;
+            walking = reached = noWay = fetching = false;
             walker.Clear();
             PluginLog.Info($"guide: ended ({why})");
             if (tell) Ended?.Invoke(why);

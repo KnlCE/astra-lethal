@@ -94,7 +94,8 @@ namespace AstraLethal
                     // The game's own walls-and-floors mask, once the round exists.
                     int mask = CollidersAndRoomMaskAndDefault.Get(round);
                     Sight.Walls = mask;
-                    astra.Defaults.GroundMask = mask | Floors.Extra(LethalPlayer.Body, mask);
+                    Floors.Mask = mask | Floors.Extra(LethalPlayer.Body, mask);
+                    astra.Defaults.GroundMask = Floors.Mask;
                     f.Params.Set("fear", FearLevel.Get(round));
                 }
                 if (Time.unscaledTime >= nextConfigLook)

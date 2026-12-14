@@ -5,21 +5,189 @@ using UnityEngine.AI;
 
 namespace AstraLethal
 {
-    /// <summary>Her ways across the level's mesh (<see cref="NavPath"/>), and one way round its gaps.</summary>
+    /// <summary>
+    /// Her ways across the level's mesh (<see cref="NavPath"/>), and one way round its gaps.
+    /// <para>
+    /// A way's two ends are on the mesh of the floor they stand on (<see cref="OnFloor"/>). The mesh's own
+    /// nearest point may be a piece of it above or below that floor: inside Experimentation's facility the
+    /// floor by the main entrance is a grating over a lower floor, the nearest mesh to her and to the
+    /// entrance was the one under it, and she walked under the grating to the door, under you.
+    /// </para>
+    /// </summary>
     static class Ways
     {
         /// <summary>This near (flat), and no farther up or down than this, a way's end is where she
         /// stands, metres.</summary>
         const float EndFlat = 1.5f, EndUp = 2.5f;
+        /// <summary>The mesh of a floor lies no farther up or down from it than this, metres (it lies a little
+        /// over the floor, and a step's height either way).</summary>
+        const float FloorUp = 0.6f;
+        /// <summary>The floor under a point is looked for this far down, metres.</summary>
+        const float FloorDown = 2.5f;
+        /// <summary>Round a point off its floor's mesh (by a wall, at a door's threshold), the mesh of that
+        /// floor is looked for on rings this far out, metres, in <see cref="Directions"/> directions.</summary>
+        static readonly float[] Rings = { 0.75f, 1.5f, 2.5f };
+        const int Directions = 8;
+        /// <summary>A way that comes this near one of its ends (flat) and more than <see cref="UnderBy"/> under
+        /// that end's floor ends under it (under a grating): not taken, metres.</summary>
+        const float UnderFlat = 1f, UnderBy = 1f;
 
         static readonly List<Vector3> back = new List<Vector3>();
         static readonly NavMeshPath path = new NavMeshPath();
+        // Spots told in the log already (a way's end under its floor), one line per spot.
+        static readonly HashSet<Vector3Int> told = new HashSet<Vector3Int>();
 
         /// <summary>A whole way from <paramref name="from"/> to <paramref name="to"/> into
-        /// <paramref name="corners"/>; else the way from <paramref name="to"/> back to her, walked
-        /// backwards, when it ends where she stands.</summary>
+        /// <paramref name="corners"/>, its ends on the mesh of their floors; else the mesh's part that ends at
+        /// <paramref name="to"/>, or the way from it back to her, walked backwards, when it ends where she
+        /// stands. Never one that ends under the floor of either end.</summary>
         public static bool Find(Vector3 from, Vector3 to, List<Vector3> corners, NavPath.Options o)
-            => NavPath.Find(from, to, corners, o) || Short(from, to, corners, o) || Backwards(from, to, corners, o);
+        {
+            float fromFloor = FloorY(from), toFloor = FloorY(to);
+            if (OnFloor(from, fromFloor, out var start) && OnFloor(to, toFloor, out var end))
+            {
+                var tight = Tight(o);
+                if (NavPath.Find(start, end, corners, tight) || Short(start, end, corners, tight) || Backwards(start, end, corners, tight))
+                {
+                    // Her floor's mesh found a step off her (by a wall, on a threshold): she walks onto it
+                    // first, as the mesh's own snap has her do, not straight on to the next corner.
+                    if (Flat(start - from) > 0.3f) corners.Insert(0, from);
+                    TellNearest(to, toFloor, o.Snap);
+                    return true;
+                }
+            }
+            if ((NavPath.Find(from, to, corners, o) || Short(from, to, corners, o) || Backwards(from, to, corners, o))
+                && !Under(corners, from, fromFloor, to, toFloor, tell: true))
+                return true;
+            corners.Clear();
+            return false;
+        }
+
+        /// <summary>A whole way for measuring (who of you is nearer the goal along the mesh), as
+        /// <see cref="Find"/> takes its ends, with no part of a way and nothing in the log.</summary>
+        public static bool Measure(Vector3 from, Vector3 to, List<Vector3> corners, NavPath.Options o)
+        {
+            float fromFloor = FloorY(from), toFloor = FloorY(to);
+            if (OnFloor(from, fromFloor, out var start) && OnFloor(to, toFloor, out var end) && NavPath.Find(start, end, corners, Tight(o)))
+                return true;
+            if (NavPath.Find(from, to, corners, o) && !Under(corners, from, fromFloor, to, toFloor, tell: false)) return true;
+            corners.Clear();
+            return false;
+        }
+
+        /// <summary>The mesh of the floor at about <paramref name="floorNear"/> (a floor you stand on) nearest
+        /// <paramref name="p"/>: a spot to put her that is never under it.</summary>
+        public static bool OnFloorNear(Vector3 p, float floorNear, out Vector3 onMesh)
+        {
+            var q = new Vector3(p.x, floorNear, p.z);
+            return OnFloor(q, FloorY(q), out onMesh);
+        }
+
+        /// <summary>The mesh of the floor under <paramref name="p"/> (<see cref="OnFloor"/>), and that floor's
+        /// height: for a log.</summary>
+        public static bool AtFloor(Vector3 p, out Vector3 onMesh, out float floor)
+        {
+            floor = FloorY(p);
+            return OnFloor(p, floor, out onMesh);
+        }
+
+        static NavPath.Options Tight(NavPath.Options o)
+        {
+            // Both ends on the mesh already: none of it is looked for elsewhere (above, below, on rings).
+            o.Snap = FloorUp;
+            o.StartRings = null;
+            return o;
+        }
+
+        /// <summary>The height of the floor under <paramref name="p"/> (her ground), or its own when none is
+        /// within <see cref="FloorDown"/>.</summary>
+        static float FloorY(Vector3 p) => Floors.Under(p, FloorDown, out var hit) ? hit.point.y : p.y;
+
+        /// <summary>
+        /// The mesh within <see cref="FloorUp"/> of the floor at <paramref name="floor"/>, nearest
+        /// <paramref name="p"/> (flat): under it, else on rings round it with no wall between. Never a piece
+        /// of the mesh over or under that floor.
+        /// </summary>
+        static bool OnFloor(Vector3 p, float floor, out Vector3 onMesh)
+        {
+            onMesh = p;
+            var c = new Vector3(p.x, floor, p.z);
+            for (int i = 0; i < NavMesh.GetSettingsCount(); i++)
+            {
+                var filter = new NavMeshQueryFilter { agentTypeID = NavMesh.GetSettingsByIndex(i).agentTypeID, areaMask = NavMesh.AllAreas };
+                if (Sample(c, floor, filter, out onMesh)) return true;
+                foreach (float r in Rings)
+                {
+                    float best = float.MaxValue;
+                    for (int k = 0; k < Directions; k++)
+                    {
+                        float a = k * (2f * Mathf.PI / Directions);
+                        if (!Sample(c + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r), floor, filter, out var s)) continue;
+                        if (Sight.Walls != 0 && Physics.Linecast(c + Vector3.up * 0.4f, s + Vector3.up * 0.4f, Sight.Walls, QueryTriggerInteraction.Ignore)) continue;
+                        float d = new Vector2(s.x - p.x, s.z - p.z).sqrMagnitude;
+                        if (d >= best) continue;
+                        best = d;
+                        onMesh = s;
+                    }
+                    if (best < float.MaxValue) return true;
+                }
+            }
+            onMesh = p;
+            return false;
+        }
+
+        static bool Sample(Vector3 q, float floor, NavMeshQueryFilter filter, out Vector3 s)
+        {
+            s = q;
+            if (!NavMesh.SamplePosition(q, out var hit, FloorUp, filter)) return false;
+            s = hit.position;
+            return Mathf.Abs(s.y - floor) <= FloorUp;
+        }
+
+        /// <summary>The way comes near one of its ends (<see cref="UnderFlat"/>, flat) more than
+        /// <see cref="UnderBy"/> under that end's floor, and not on the other end's floor, where that floor is
+        /// one to walk on (<see cref="Wide"/>): it ends under it. A piece on a shelf is reached from the floor
+        /// under it, as before.</summary>
+        static bool Under(List<Vector3> corners, Vector3 from, float fromFloor, Vector3 to, float toFloor, bool tell)
+        {
+            foreach (var c in corners)
+            {
+                bool underGoal = Flat(c - to) <= UnderFlat && c.y < toFloor - UnderBy && Mathf.Abs(c.y - fromFloor) > UnderBy && Wide(to, toFloor);
+                bool underStart = Flat(c - from) <= UnderFlat && c.y < fromFloor - UnderBy && Mathf.Abs(c.y - toFloor) > UnderBy && Wide(from, fromFloor);
+                if (!underGoal && !underStart) continue;
+                var at = underGoal ? to : from;
+                float floor = underGoal ? toFloor : fromFloor;
+                if (tell && told.Add(Vector3Int.RoundToInt(at)))
+                    PluginLog.Info($"way: the mesh's way {(underGoal ? "to" : "from")} ({at.x:0.0}, {at.y:0.0}, {at.z:0.0}) runs {floor - c.y:0.0} m under its floor (y {floor:0.0}) and no mesh lies on that floor there: not taken");
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>The floor at <paramref name="floor"/> under <paramref name="p"/> goes on a metre round it, at
+        /// least three ways of four: a floor to walk on (a grating), not a shelf or a crate.</summary>
+        static bool Wide(Vector3 p, float floor)
+        {
+            int on = 0;
+            for (int k = 0; k < 4; k++)
+            {
+                var q = new Vector3(p.x + (k == 0 ? 1f : k == 1 ? -1f : 0f), floor, p.z + (k == 2 ? 1f : k == 3 ? -1f : 0f));
+                if (Floors.Under(q, 0.3f, out var hit) && Mathf.Abs(hit.point.y - floor) <= 0.3f) on++;
+            }
+            return on >= 3;
+        }
+
+        /// <summary>Once per spot, for the log: the mesh nearest <paramref name="to"/> is not on its floor
+        /// (the way was taken to the floor's mesh instead).</summary>
+        static void TellNearest(Vector3 to, float floor, float snap)
+        {
+            if (!Floors.Under(to, FloorDown, out _)) return;
+            if (!NavPath.Snap(to, Mathf.Max(0.1f, snap), out var nearest) || Mathf.Abs(nearest.y - floor) <= UnderBy) return;
+            if (!told.Add(Vector3Int.RoundToInt(to))) return;
+            PluginLog.Info($"way: the mesh nearest ({to.x:0.0}, {to.y:0.0}, {to.z:0.0}) is {nearest.y - floor:+0.0;-0.0} m off its floor (y {floor:0.0}): she keeps to the floor's mesh");
+        }
+
+        static float Flat(Vector3 v) => new Vector2(v.x, v.z).magnitude;
 
         /// <summary>
         /// No whole way to <paramref name="to"/>, but the part the mesh has ends at it: its point

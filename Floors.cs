@@ -14,6 +14,18 @@ namespace AstraLethal
     /// </summary>
     static class Floors
     {
+        /// <summary>Her ground: the game's walls-and-floors mask and the layers of the floors you stood on,
+        /// set every frame once the round exists (0 before).</summary>
+        public static int Mask;
+
+        /// <summary>The floor under <paramref name="p"/>: the first of her ground from half a metre over it
+        /// down to <paramref name="reach"/> under it.</summary>
+        public static bool Under(Vector3 p, float reach, out RaycastHit hit)
+        {
+            hit = default;
+            return Mask != 0 && Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out hit, reach + 0.5f, Mask, QueryTriggerInteraction.Ignore);
+        }
+
         static readonly HashSet<int> added = new HashSet<int>();
         static int extra;
         static int notFloors = -1;

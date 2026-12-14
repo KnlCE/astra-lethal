@@ -30,8 +30,6 @@ namespace AstraLethal
         /// <summary>Before a door that is a wall to her this long, she goes through it in her puff, seconds (the
         /// foundation's follower is put near you as soon).</summary>
         const float WallPuffAfter = 2f;
-        /// <summary>Her puff: gone here, out there this much later, seconds.</summary>
-        const float PuffFor = 0.12f;
 
         float fall, air;
 
@@ -39,8 +37,9 @@ namespace AstraLethal
         readonly DoorWay doors = new DoorWay { Note = PluginLog.Info };
         Vector3 wayEnd, was;
         int wasFrame = -10;
-        float wallFor, puffAt = -1f;
-        Vector3 puffTo;
+        float wallFor;
+        // A fall told in the log not again before this time (one line per fall, not one per frame).
+        float fellToldUntil;
 
         /// <summary>A fall is under way.</summary>
         public bool Falling => fall < 0f;
@@ -52,11 +51,15 @@ namespace AstraLethal
             air = 0f;
         }
 
-        /// <summary>Put her at <paramref name="p"/> at once (she comes out there), on the ground under it.</summary>
+        /// <summary>Put her at <paramref name="p"/> at once, on the ground under it: her first placement, and the
+        /// end of her puff (<see cref="Puffs"/>, which is how she is moved anywhere else). A door she stood
+        /// before is behind her.</summary>
         public void Put(FrameContext f, Vector3 p, Vector3 dir)
         {
             if (f.GroundBelow(p + Vector3.up * Walker.MaxStepUp, Walker.MaxStepUp + LookDown, out var hit)) p.y = hit.point.y;
             Reset();
+            doors.Reset();
+            wallFor = 0f;
             f.Her.Position = p;
             f.Her.Airborne = false;
             Newer.Cut(f.Her);
@@ -87,15 +90,6 @@ namespace AstraLethal
         {
             var her = f.Her;
             var at = her.Position;
-            if (puffAt >= 0f)
-            {
-                if (Time.time < puffAt) return true;
-                puffAt = -1f;
-                Put(f, puffTo, puffTo - at);
-                f.Cues.Trigger("teleport_in");
-                doors.Reset();
-                return true;
-            }
             if (f.Doors == null || walker.Done) return false;
             // Another way (a new job, a new goal): no door from the last one held.
             if (Flat(walker.End - wayEnd) > 1f)
@@ -120,12 +114,9 @@ namespace AstraLethal
                 case DoorStep.Wall:
                     if (wallFor > WallPuffAfter && doors.Door is DoorOnWay wall)
                     {
-                        PluginLog.Info($"doors: '{wall.Name}' is a wall to her ({doors.WallBecause}): through it in her puff");
-                        f.Cues.Trigger("teleport_out");
-                        puffTo = wall.Through;
-                        puffAt = Time.time + PuffFor;
                         wallFor = 0;
-                            return true;
+                        Puffs.Start(f, this, wall.Through, wall.Through - at, $"'{wall.Name}' is a wall to her ({doors.WallBecause}), through it");
+                        return true;
                     }
                     StepTo(f, aim, pace);
                     return true;
@@ -169,6 +160,13 @@ namespace AstraLethal
                 float ground = hit.point.y;
                 if ((hit.rigidbody != null && !hit.rigidbody.isKinematic) && NavPath.Floor(p, 1.5f, out var floor)) ground = floor.y;
                 float top = from ?? ground;
+                if (top - ground > FallOver && !Falling && Time.time >= fellToldUntil)
+                {
+                    // Where she drops and onto what: a way that led her under a floor (a grating) shows here.
+                    fellToldUntil = Time.time + 2f;
+                    int layer = hit.collider != null ? hit.collider.gameObject.layer : -1;
+                    PluginLog.Info($"fell: from y {top:0.0} to {ground:0.0} at ({p.x:0.0}, {p.z:0.0}), onto '{(hit.collider != null ? hit.collider.name : "-")}' on layer {layer} ({(layer >= 0 ? LayerMask.LayerToName(layer) : "-")}); her step led to y {p.y:0.0}");
+                }
                 if (top - ground > FallOver || Falling)
                 {
                     fall -= Gravity * f.DeltaTime;
