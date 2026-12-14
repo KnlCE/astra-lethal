@@ -1,4 +1,4 @@
-// Copy of astra-repo 147d8d4 (Shared/Navigation.cs): NavPath is the SDK's now, her walk the SDK's Gait. Edit it there, not here.
+// Copy of astra-repo 1b5cd88 (Shared/Navigation.cs): NavPath is the SDK's now, her walk the SDK's Gait, round a moving body by its BodyRound. Edit it there, not here.
 // SPDX-License-Identifier: MIT
 // Shared with other game integrations, a candidate for the Astra SDK. astra-repo is its only author:
 // others copy it and send changes here. No game types here,
@@ -20,6 +20,16 @@ namespace Astra.Repo.Shared
     {
         readonly List<Vector3> path = new List<Vector3>();
         int corner;
+
+        // Her way round a body the physics moves (a cart, a crate) on the leg to the next corner: the game's
+        // NavMesh leaves such bodies out, so the path led into a cart and she walked through it. Asked every
+        // BodyRound.CheckEvery seconds, and at once on a new path or a new leg; corners of the way round,
+        // in ahead, are walked before the path's corner and dropped as she passes them.
+        readonly BodyRound round = new BodyRound();
+        readonly List<Vector3> ahead = new List<Vector3>();
+        Vector3 aheadFrom;
+        float roundIn;
+        int roundAt = -1;
 
         /// <summary>A corner on the way is passed within this, metres: her gait turns in an arc and
         /// need not touch it.</summary>
@@ -47,12 +57,22 @@ namespace Astra.Repo.Shared
             path.Clear();
             path.AddRange(corners);
             corner = path.Count > 1 ? 1 : path.Count;
+            Unround();
         }
 
         public void Clear()
         {
             path.Clear();
             corner = 0;
+            Unround();
+        }
+
+        void Unround()
+        {
+            round.Reset();
+            ahead.Clear();
+            roundIn = 0;
+            roundAt = -1;
         }
 
         /// <summary>What is left of the path from <paramref name="at"/>, metres.</summary>
@@ -123,9 +143,12 @@ namespace Astra.Repo.Shared
         /// gait (<see cref="Gait"/>: she picks up speed, slows into a sharp turn and into a stop at the
         /// path's end, never a constant speed from her first step): her feet on the ground below the path
         /// (<see cref="FrameContext.GroundBelow"/>), turned her way at <paramref name="turnRate"/> radians a
-        /// second. True once she is at its end.
+        /// second, round a body the physics moves that stands on the leg ahead (<see cref="BodyRound"/>).
+        /// <paramref name="roundBodies"/> false while she carries a body in front of her: the nearest body
+        /// on her leg is then the one she carries, and she went round her own load. True once she is at
+        /// the path's end.
         /// </summary>
-        public bool Step(FrameContext f, float pace, float turnRate = 6f)
+        public bool Step(FrameContext f, float pace, float turnRate = 6f, bool roundBodies = true)
         {
             var her = f.Her;
             var at = her.Position;
@@ -138,14 +161,60 @@ namespace Astra.Repo.Shared
             }
             var c = path[corner];
             bool last = corner == path.Count - 1;
-            float d = Flat(c - at);
-            if (!last) pace = Mathf.Min(pace, CornerPace(d, at, c, path[corner + 1]));
-            var step = gait.Walk(at, c, pace, f.DeltaTime, stopThere: last);
+            RoundAhead(f, at, c, roundBodies);
+            Vector3 to, step;
+            if (ahead.Count > 0)
+            {
+                to = ahead[0];
+                step = gait.Walk(at, to, ahead.Count > 1 ? ahead[1] : c, pace, f.DeltaTime);
+            }
+            else
+            {
+                to = c;
+                step = last ? gait.Walk(at, c, pace, f.DeltaTime, stopThere: true)
+                    : gait.Walk(at, c, path[corner + 1], pace, f.DeltaTime);
+            }
+            float d = Flat(to - at);
             var p = at + step;
-            if (d > 1e-3f) p.y = Mathf.Lerp(at.y, c.y, Mathf.Clamp01(step.magnitude / d));
-            if (last && Flat(c - p) <= Gait.ArrivedWithin && gait.Speed < 0.2f) corner = path.Count;
-            Place(f, p, gait.Speed > 0.05f ? gait.Direction : new Vector3(c.x - p.x, 0, c.z - p.z), turnRate);
+            if (d > 1e-3f) p.y = Mathf.Lerp(at.y, to.y, Mathf.Clamp01(step.magnitude / d));
+            if (last && ahead.Count == 0 && Flat(c - p) <= Gait.ArrivedWithin && gait.Speed < 0.2f) corner = path.Count;
+            Place(f, p, gait.Speed > 0.05f ? gait.Direction : new Vector3(to.x - p.x, 0, to.z - p.z), turnRate);
             return Done;
+        }
+
+        /// <summary>The way round a body on the leg from <paramref name="at"/> to the path's corner
+        /// <paramref name="c"/>: corners of it she has passed dropped, the way asked again every
+        /// <see cref="BodyRound.CheckEvery"/> seconds and at once on a new leg. Passing a corner of the way
+        /// does not ask at once: asked from just short of it, the way began at that corner again, and she
+        /// walked right up to it.</summary>
+        void RoundAhead(FrameContext f, Vector3 at, Vector3 c, bool roundBodies)
+        {
+            if (!roundBodies)
+            {
+                if (ahead.Count > 0 || roundAt >= 0) Unround();
+                return;
+            }
+            while (ahead.Count > 0 && PassedAhead(at))
+            {
+                aheadFrom = ahead[0];
+                ahead.RemoveAt(0);
+            }
+            if ((roundIn -= f.DeltaTime) > 0 && corner == roundAt) return;
+            roundIn = BodyRound.CheckEvery;
+            roundAt = corner;
+            aheadFrom = at;
+            if (!round.Way(f, at, c, ahead)) ahead.Clear();
+        }
+
+        /// <summary>The first corner of the way round is behind her: within <see cref="PassWithin"/>, or gone
+        /// past along the leg into it (within a metre).</summary>
+        bool PassedAhead(Vector3 at)
+        {
+            var c = ahead[0];
+            float d = Flat(c - at);
+            if (d < PassWithin) return true;
+            if (d > 1f) return false;
+            return (at.x - c.x) * (c.x - aheadFrom.x) + (at.z - c.z) * (c.z - aheadFrom.z) > 0;
         }
 
         /// <summary>
@@ -160,29 +229,6 @@ namespace Astra.Repo.Shared
             var p = at + gait.Walk(at, to, pace, f.DeltaTime, stopThere: true);
             Place(f, p, gait.Speed > 0.05f ? gait.Direction : Vector3.zero, turnRate);
             return Flat(to - p) <= Gait.ArrivedWithin && gait.Speed < 0.2f;
-        }
-
-        /// <summary>The speed she takes a corner at: <see cref="CornerTop"/> straight on, down to
-        /// <see cref="CornerLeast"/> for a turn back (about a walk for a right angle).</summary>
-        const float CornerTop = 3f, CornerLeast = 0.5f;
-
-        /// <summary>
-        /// The fastest she walks <paramref name="left"/> metres before the corner <paramref name="c"/> (from
-        /// <paramref name="at"/>, on to <paramref name="next"/>), so that slowing as her gait does she takes
-        /// its turn at a corner's speed: √(A² + c²), A her gait's <see cref="Gait.ArriveSpeed"/>. At speed her
-        /// gait turns in an arc v²/4 wide and Place minds no collider, so at full pace a right angle swung her
-        /// a metre off the path, into a door's jamb or over the top of a stair. The same cap as the
-        /// foundation's follower (its PathLaw.CornerCap, internal to the SDK).
-        /// </summary>
-        static float CornerPace(float left, Vector3 at, Vector3 c, Vector3 next)
-        {
-            float a = gait.ArriveSpeed(left);
-            float inX = c.x - at.x, inZ = c.z - at.z, outX = next.x - c.x, outZ = next.z - c.z;
-            float inLen = Mathf.Sqrt(inX * inX + inZ * inZ), outLen = Mathf.Sqrt(outX * outX + outZ * outZ);
-            float cos = inLen > 1e-3f && outLen > 1e-3f ? (inX * outX + inZ * outZ) / (inLen * outLen) : 1f;
-            float k = (1 + Mathf.Clamp(cos, -1f, 1f)) * 0.5f;
-            float turn = CornerLeast + (CornerTop - CornerLeast) * k * k;
-            return Mathf.Sqrt(a * a + turn * turn);
         }
 
         static void Continue(Her her)

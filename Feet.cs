@@ -64,14 +64,16 @@ namespace AstraLethal
             if (dir.sqrMagnitude > 0.0001f) f.Her.Facing = dir.normalized;
         }
 
-        /// <summary>One frame of the walker's path at <paramref name="pace"/> metres a second, by her gait;
-        /// true once she is at its end, landed.</summary>
-        public bool Step(FrameContext f, Walker walker, float pace)
+        /// <summary>One frame of the walker's path at <paramref name="pace"/> metres a second, by her gait,
+        /// round a body the physics moves on the way (the SDK's BodyRound); true once she is at its end, landed.
+        /// <paramref name="roundBodies"/> false while she holds something: the nearest body on her way could
+        /// then be her own load, and she would go round it.</summary>
+        public bool Step(FrameContext f, Walker walker, float pace, bool roundBodies = true)
         {
             var her = f.Her;
             float? from = her.Placed ? her.Position.y : (float?)null;
             if (AtDoor(f, walker, pace)) return false;
-            bool done = walker.Step(f, pace);
+            bool done = walker.Step(f, pace, roundBodies: roundBodies);
             Settle(f, her.Position, from);
             return done && !Falling;
         }

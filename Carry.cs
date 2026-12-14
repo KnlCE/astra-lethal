@@ -680,7 +680,7 @@ namespace AstraLethal
                 }
             }
             if (blind) return Unseen(f, to, speed);
-            if (!feet.Step(f, walker, speed)) return false;
+            if (!feet.Step(f, walker, speed, roundBodies: !holding)) return false;
             walking = false;
             return true;
         }
