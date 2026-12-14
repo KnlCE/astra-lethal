@@ -82,6 +82,9 @@ namespace AstraLethal
             // walls on the game's NavMesh instead of straight at you (without it she walked
             // into a fence and through the air toward the ship).
             astra.UsePathHint(PathHints.NavMesh);
+            // The facility's doors: a closed one is walked up to and opened as the game's creatures open it
+            // (alone only); the NavMesh's way runs through a closed door, so without it she walked through them.
+            astra.UseDoors(new DoorLocks());
             lethalLink = new LethalLink(astra, orders, carry, guide, Logger);
             astra.OnFrame(f =>
             {

@@ -25,7 +25,22 @@ namespace AstraLethal
         /// <summary>How far down she looks for ground under a step, metres.</summary>
         const float LookDown = 30f;
 
+        /// <summary>The walker's way is looked along this far for a closed door, metres.</summary>
+        const float DoorLook = 5f;
+        /// <summary>Before a door that is a wall to her this long, she goes through it in her puff, seconds (the
+        /// foundation's follower is put near you as soon).</summary>
+        const float WallPuffAfter = 2f;
+        /// <summary>Her puff: gone here, out there this much later, seconds.</summary>
+        const float PuffFor = 0.12f;
+
         float fall, air;
+
+        // The game's closed doors on her way (the foundation's door walk, by the game's hint).
+        readonly DoorWay doors = new DoorWay { Note = PluginLog.Info };
+        Vector3 wayEnd, was;
+        int wasFrame = -10;
+        float wallFor, puffAt = -1f;
+        Vector3 puffTo;
 
         /// <summary>A fall is under way.</summary>
         public bool Falling => fall < 0f;
@@ -55,10 +70,69 @@ namespace AstraLethal
         {
             var her = f.Her;
             float? from = her.Placed ? her.Position.y : (float?)null;
+            if (AtDoor(f, walker, pace)) return false;
             bool done = walker.Step(f, pace);
             Settle(f, her.Position, from);
             return done && !Falling;
         }
+
+        /// <summary>
+        /// A closed door on the walker's way ahead (<see cref="DoorWay"/>): true when it has her this frame — she
+        /// walks up to the spot before it, stands there while the game opens it, or, before one that is a wall to
+        /// her (a game with others, a door that did not open), goes through it in her puff. Never through it.
+        /// </summary>
+        bool AtDoor(FrameContext f, Walker walker, float pace)
+        {
+            var her = f.Her;
+            var at = her.Position;
+            if (puffAt >= 0f)
+            {
+                if (Time.time < puffAt) return true;
+                puffAt = -1f;
+                Put(f, puffTo, puffTo - at);
+                f.Cues.Trigger("teleport_in");
+                doors.Reset();
+                return true;
+            }
+            if (f.Doors == null || walker.Done) return false;
+            // Another way (a new job, a new goal): no door from the last one held.
+            if (Flat(walker.End - wayEnd) > 1f)
+            {
+                wayEnd = walker.End;
+                doors.Reset();
+                wallFor = 0;
+            }
+            float speed = wasFrame == Time.frameCount - 1 && f.DeltaTime > 0 ? Flat(at - was) / f.DeltaTime : 0f;
+            was = at;
+            wasFrame = Time.frameCount;
+            var step = doors.Step(f, at, speed, walker.Peek(at, DoorLook), out var aim);
+            wallFor = step == DoorStep.Wall ? wallFor + f.DeltaTime : 0f;
+            switch (step)
+            {
+                case DoorStep.ToDoor:
+                    StepTo(f, aim, pace);
+                    return true;
+                case DoorStep.Stand:
+                    Place(f, at, doors.Door is DoorOnWay d ? d.Through - at : her.Facing);
+                    return true;
+                case DoorStep.Wall:
+                    if (wallFor > WallPuffAfter && doors.Door is DoorOnWay wall)
+                    {
+                        PluginLog.Info($"doors: '{wall.Name}' is a wall to her ({doors.WallBecause}): through it in her puff");
+                        f.Cues.Trigger("teleport_out");
+                        puffTo = wall.Through;
+                        puffAt = Time.time + PuffFor;
+                        wallFor = 0;
+                            return true;
+                    }
+                    StepTo(f, aim, pace);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        static float Flat(Vector3 v) => new Vector3(v.x, 0, v.z).magnitude;
 
         /// <summary>One frame of a straight walk to <paramref name="to"/> (near, nothing between) at
         /// <paramref name="pace"/> by her gait, slowing into a stop there; true once she stands there.</summary>

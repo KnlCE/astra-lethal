@@ -192,6 +192,7 @@ namespace AstraLethal
             Facility.Probe();
             Store.Probe();
             Doors.Probe();
+            DoorLocks.Probe();
             Haul.Probe();
             Company.Probe();
         }

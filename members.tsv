@@ -17,6 +17,7 @@
 #   PlayerControllerB.DiscardHeldObject(Boolean, NetworkObject, Vector3, Boolean)
 #   RoundManager.CollectNewScrapForThisRound(GrabbableObject)
 #   DepositItemsDesk.AddObjectToDeskServerRpc(NetworkObjectReference)
+#   AnimatedObjectTrigger.TriggerAnimationNonPlayer(Boolean, Boolean, Boolean) (the door's animation, as a creature opens it)
 #
 # Type                      Member                              Kind      ExpectedType
 EnemyAI                     -                                   type      -
@@ -150,3 +151,10 @@ DepositItemsDesk            deskObjectsContainer                instance  Networ
 DepositItemsDesk            triggerCollider                     instance  BoxCollider
 DepositItemsDesk            itemsOnCounter                      instance  object
 Item                        verticalOffset                      instance  Single
+DoorLock                    -                                   type      -
+DoorLock                    isLocked                            instance  Boolean
+DoorLock                    isDoorOpened                        instance  Boolean
+DoorLock                    twinDoor                            instance  object
+DoorLock                    OpenDoorAsEnemyServerRpc            method0   Void
+AnimatedObjectTrigger       -                                   type      -
+AnimatedObjectTrigger       boolValue                           instance  Boolean
