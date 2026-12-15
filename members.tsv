@@ -1,0 +1,160 @@
+# Every name Astra for Lethal Company reads from the game, for astra-bepinex's check-game-members:
+#   dotnet run --project ../astra-bepinex/tools/check-game-members -- check "<Lethal Company>/Lethal Company_Data/Managed" members.tsv
+# Run it after every game update: a renamed member does not crash the plugin, it quietly reads as its
+# default (the plugin also names every miss once in BepInEx/LogOutput.log).
+#
+# Last run: Steam build 22825947: 138/138 PASS.
+#
+# Not covered by the tool (it checks fields, properties and parameterless methods only), so check
+# them by hand after an update (ILSpy):
+#   InteractTrigger.Interact(Transform)
+#   HangarShipDoor.PlayDoorAnimation(Boolean) (the door buttons' persistent call)
+#   StartOfRound.SetDoorsClosedServerRpc(Boolean), SetShipDoorsClosed(Boolean) (the door's state, as its buttons set it)
+#   ManualCameraRenderer.SwitchRadarTargetAndSync(Int32)
+#   Terminal.SyncGroupCreditsClientRpc(Int32, Int32)
+#   GrabbableObject.EnablePhysics(Boolean), EnableItemMeshes(Boolean), GetItemFloorPosition(Vector3)
+#   PlayerControllerB.SetItemInElevator(Boolean, Boolean, GrabbableObject)
+#   PlayerControllerB.DiscardHeldObject(Boolean, NetworkObject, Vector3, Boolean)
+#   RoundManager.CollectNewScrapForThisRound(GrabbableObject)
+#   DepositItemsDesk.AddObjectToDeskServerRpc(NetworkObjectReference)
+#   AnimatedObjectTrigger.TriggerAnimationNonPlayer(Boolean, Boolean, Boolean) (the door's animation, as a creature opens it)
+#
+# Type                      Member                              Kind      ExpectedType
+EnemyAI                     -                                   type      -
+EnemyType                   -                                   type      -
+GameNetworkManager          -                                   type      -
+GrabbableObject             -                                   type      -
+HangarShipDoor              -                                   type      -
+InteractTrigger             -                                   type      -
+Item                        -                                   type      -
+Landmine                    -                                   type      -
+ManualCameraRenderer        -                                   type      -
+PlayerControllerB           -                                   type      -
+RoundManager                -                                   type      -
+SelectableLevel             -                                   type      -
+ShipTeleporter              -                                   type      -
+SpikeRoofTrap               -                                   type      -
+StartOfRound                -                                   type      -
+Terminal                    -                                   type      -
+TerminalAccessibleObject    -                                   type      -
+TimeOfDay                   -                                   type      -
+TransformAndName            -                                   type      -
+Turret                      -                                   type      -
+TerminalAccessibleObject    isBigDoor                           instance  Boolean
+TerminalAccessibleObject    isDoorOpen                          instance  Boolean
+TerminalAccessibleObject    isPoweredOn                         instance  Boolean
+TerminalAccessibleObject    inCooldown                          instance  Boolean
+StartOfRound                Instance                            static    object
+TimeOfDay                   Instance                            static    object
+RoundManager                Instance                            static    object
+GameNetworkManager          Instance                            static    object
+GameNetworkManager          localPlayerController               instance  object
+PlayerControllerB           isPlayerDead                        instance  Boolean
+PlayerControllerB           isPlayerControlled                  instance  Boolean
+PlayerControllerB           nightVision                         instance  Light
+PlayerControllerB           thisController                      instance  CharacterController
+PlayerControllerB           isInsideFactory                     instance  Boolean
+PlayerControllerB           isInHangarShipRoom                  instance  Boolean
+PlayerControllerB           isCrouching                         instance  Boolean
+PlayerControllerB           isClimbingLadder                    instance  Boolean
+PlayerControllerB           isUnderwater                        instance  Boolean
+PlayerControllerB           health                              instance  Int32
+PlayerControllerB           carryWeight                         instance  Single
+PlayerControllerB           currentlyHeldObjectServer           instance  object
+PlayerControllerB           inTerminalMenu                      instance  Boolean
+PlayerControllerB           isTypingChat                        instance  Boolean
+StartOfRound                inShipPhase                         instance  Boolean
+StartOfRound                shipHasLanded                       instance  Boolean
+StartOfRound                shipIsLeaving                       instance  Boolean
+StartOfRound                travellingToNewLevel                instance  Boolean
+StartOfRound                hangarDoorsClosed                   instance  Boolean
+StartOfRound                connectedPlayersAmount              instance  Int32
+StartOfRound                currentLevel                        instance  object
+StartOfRound                companyBuyingRate                   instance  Single
+StartOfRound                elevatorTransform                   instance  Transform
+StartOfRound                shipInnerRoomBounds                 instance  Collider
+SelectableLevel             PlanetName                          instance  String
+SelectableLevel             sceneName                           instance  String
+SelectableLevel             planetHasTime                       instance  Boolean
+SelectableLevel             currentWeather                      instance  object
+SelectableLevel             DaySpeedMultiplier                  instance  Single
+TimeOfDay                   currentDayTime                      instance  Single
+TimeOfDay                   totalTime                           instance  Single
+TimeOfDay                   lengthOfHours                       instance  Single
+TimeOfDay                   numberOfHours                       instance  Int32
+TimeOfDay                   globalTimeSpeedMultiplier           instance  Single
+TimeOfDay                   shipLeaveAutomaticallyTime          instance  Single
+TimeOfDay                   profitQuota                         instance  Int32
+TimeOfDay                   quotaFulfilled                      instance  Int32
+TimeOfDay                   daysUntilDeadline                   instance  Int32
+GameNetworkManager          isHostingGame                       instance  Boolean
+Terminal                    groupCredits                        instance  Int32
+StartOfRound                activeCamera                        instance  Camera
+StartOfRound                collidersAndRoomMaskAndDefault      instance  Int32
+StartOfRound                fearLevel                           instance  Single
+GrabbableObject             itemProperties                      instance  object
+GrabbableObject             scrapValue                          instance  Int32
+GrabbableObject             isInShipRoom                        instance  Boolean
+GrabbableObject             isHeld                              instance  Boolean
+GrabbableObject             isHeldByEnemy                       instance  Boolean
+GrabbableObject             isPocketed                          instance  Boolean
+GrabbableObject             deactivated                         instance  Boolean
+GrabbableObject             grabbable                           instance  Boolean
+GrabbableObject             isInFactory                         instance  Boolean
+Item                        isScrap                             instance  Boolean
+Item                        weight                              instance  Single
+Item                        twoHanded                           instance  Boolean
+Item                        itemName                            instance  String
+InteractTrigger             interactable                        instance  Boolean
+InteractTrigger             onInteract                          instance  object
+InteractTrigger             hoverTip                            instance  String
+ShipTeleporter              isInverseTeleporter                 instance  Boolean
+HangarShipDoor              doorPower                           instance  Single
+HangarShipDoor              overheated                          instance  Boolean
+HangarShipDoor              buttonsEnabled                      instance  Boolean
+HangarShipDoor              triggerScript                       instance  object
+StartOfRound                mapScreen                           instance  object
+ManualCameraRenderer        targetedPlayer                      instance  object
+ManualCameraRenderer        radarTargets                        instance  object
+TransformAndName            transform                           instance  Transform
+RoundManager                SpawnedEnemies                      instance  object
+EnemyAI                     enemyType                           instance  object
+EnemyAI                     isEnemyDead                         instance  Boolean
+EnemyAI                     isOutside                           instance  Boolean
+EnemyType                   enemyName                           instance  String
+TerminalAccessibleObject    CallFunctionFromTerminal            method0   Void
+ItemDropship                -                                   type      -
+Terminal                    buyableItemsList                    instance  object
+Terminal                    itemSalesPercentages                instance  object
+Terminal                    orderedItemsFromTerminal            instance  object
+Terminal                    numberOfItemsInDropship             instance  Int32
+Terminal                    vehicleInDropship                   instance  Boolean
+Item                        creditsWorth                        instance  Int32
+EntranceTeleport            -                                   type      -
+LungProp                    -                                   type      -
+EntranceTeleport            isEntranceToBuilding                instance  Boolean
+EntranceTeleport            entrancePoint                       instance  Transform
+EntranceTeleport            entranceId                          instance  Int32
+GrabbableObject             parentObject                        instance  Transform
+GrabbableObject             hasHitGround                        instance  Boolean
+GrabbableObject             grabbableToEnemies                  instance  Boolean
+GrabbableObject             fallTime                            instance  Single
+GrabbableObject             startFallingPosition                instance  Vector3
+GrabbableObject             targetFloorPosition                 instance  Vector3
+GrabbableObject             floorYRot                           instance  Int32
+StartOfRound                propsContainer                      instance  Transform
+DepositItemsDesk            -                                   type      -
+StartOfRound                shipBounds                          instance  Collider
+Terminal                    useCreditsCooldown                  instance  Boolean
+GrabbableObject             OnPlaceObject                       method0   Void
+DepositItemsDesk            deskObjectsContainer                instance  NetworkObject
+DepositItemsDesk            triggerCollider                     instance  BoxCollider
+DepositItemsDesk            itemsOnCounter                      instance  object
+Item                        verticalOffset                      instance  Single
+DoorLock                    -                                   type      -
+DoorLock                    isLocked                            instance  Boolean
+DoorLock                    isDoorOpened                        instance  Boolean
+DoorLock                    twinDoor                            instance  object
+DoorLock                    OpenDoorAsEnemyServerRpc            method0   Void
+AnimatedObjectTrigger       -                                   type      -
+AnimatedObjectTrigger       boolValue                           instance  Boolean

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "goal"
+  ],
+  "properties": {
+    "goal": {
+      "type": "string",
+      "enum": [
+        "quota_met"
+      ],
+      "description": "quota_met: the quota of this deadline is met"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "what"
+  ],
+  "properties": {
+    "what": {
+      "type": "string",
+      "enum": [
+        "quota_plan",
+        "all"
+      ],
+      "description": "quota_plan: the pieces quota_plan chooses (the quota with the least over); all: every piece of scrap in the ship"
+    }
+  }
+}

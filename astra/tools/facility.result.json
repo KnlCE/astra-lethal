@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "found",
+    "done",
+    "skipped"
+  ],
+  "properties": {
+    "found": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Objects of that kind in range"
+    },
+    "done": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Worked now"
+    },
+    "skipped": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Already so, still cooling down from the last code, or without power"
+    }
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "count",
+    "where"
+  ],
+  "properties": {
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Dangerous creatures alive within 30 m, on the player's side of the facility's doors"
+    },
+    "where": {
+      "type": "string",
+      "enum": [
+        "inside",
+        "outside"
+      ],
+      "description": "Which side of the facility's doors the player is on"
+    },
+    "nearest": {
+      "type": "string",
+      "enum": [
+        "snare_flea",
+        "bunker_spider",
+        "hoarding_bug",
+        "bracken",
+        "thumper",
+        "hygrodere",
+        "ghost_girl",
+        "spore_lizard",
+        "nutcracker",
+        "coil_head",
+        "jester",
+        "masked",
+        "mask_hornets",
+        "butler",
+        "barber",
+        "maneater",
+        "earth_leviathan",
+        "eyeless_dog",
+        "forest_giant",
+        "baboon_hawk",
+        "old_bird",
+        "circuit_bees",
+        "roaming_locusts",
+        "manticoil",
+        "tulip_snake",
+        "kidnapper_fox",
+        "sapsucker",
+        "other"
+      ]
+    },
+    "nearest_m": {
+      "type": "number",
+      "minimum": 0
+    },
+    "nearest_dir": {
+      "type": "string",
+      "enum": [
+        "ahead",
+        "right",
+        "behind",
+        "left"
+      ]
+    },
+    "nearest_height": {
+      "type": "string",
+      "enum": [
+        "same",
+        "above",
+        "below"
+      ]
+    }
+  }
+}

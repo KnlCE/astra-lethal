@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "count",
+    "value",
+    "pays"
+  ],
+  "properties": {
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Pieces she is taking to the counter"
+    },
+    "value": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "What they are worth, before today's rate"
+    },
+    "pays": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "What the Company pays for them at today's rate"
+    }
+  }
+}

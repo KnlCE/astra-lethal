@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "scope": {
+      "type": "string",
+      "enum": [
+        "near",
+        "level"
+      ],
+      "description": "near: within 30 m of the player, on their side of the facility's doors (the default); level: the whole moon"
+    }
+  }
+}

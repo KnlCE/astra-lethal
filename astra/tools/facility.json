@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "open_doors",
+        "close_doors",
+        "disable_turrets",
+        "disable_mines",
+        "disable_traps",
+        "disable_all"
+      ],
+      "description": "What to do with the facility's secure doors, turrets, landmines and spike traps (disable: for a few seconds, as the terminal's codes do)"
+    },
+    "range": {
+      "type": "string",
+      "enum": [
+        "near",
+        "all"
+      ],
+      "description": "near: within 25 m of the player (the default); all: the whole moon"
+    }
+  }
+}

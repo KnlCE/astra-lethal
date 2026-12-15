@@ -3,15 +3,189 @@ schema = 1
 [integration]                      # metadata: shown to the user, never acted on
 id = "astra.lethal-company"
 name = "Astra for Lethal Company"
-version = "0.2.4"
+version = "0.3.0"
 authors = ["mihailinl"]
 license = "MIT"
 repo = "https://github.com/mihailinl/astra-lethal"
+# The oldest Astra this release runs on: its [[files]] use ${astra_pack_inbox}, which Astra 0.2.7's
+# launcher does not know.
+min_astra = "0.2.8"
+
+# What she does in the game, for the catalogue's page (one line per language, at most 600 characters).
+[integration.description]
+en = 'Follows you, and on request carries scrap to the ship, from your hands or the floor nearby, so it counts to quota. At the Company she puts scrap on the counter: just enough for the quota, or all of it. She brings gear from the ship, works the door and teleporter, turns off turrets and mines, and tells you the hours until the ship leaves, where scrap and monsters are and what to sell. In Games turn on "AI may act"; carrying, selling and the buttons also need "She may act in the game", only when you play alone.'
+ru = "Ходит за тобой, а по просьбе уносит лут в корабль — из рук или с пола рядом, — и он идёт в квоту. На Компании выкладывает лут на стойку: ровно под квоту или весь. Приносит снаряжение из корабля, жмёт шлюз и телепорт, отключает турели и мины, скажет, сколько часов до отлёта, где лут и монстры и что продать под квоту. Включи в «Играх» «ИИ может действовать»; перенос, продажа и кнопки — ещё «Она может действовать в игре», только в одиночной игре."
+
+# The mod loader's proxy this places in the game's folder (the [[files]] row for winhttp.dll below).
+[integration.loader]
+proxies = ["winhttp.dll"]
 
 # What this integration asks of Astra: the [[config_writes]] row below hands the foundation the
 # avatar bridge's ${bridge_token}, which only the "presentation" capability allows.
 [integration.capabilities]
 companion = ["presentation"]
+
+# Astra Link (AstraPlugins spec/games/link-v1.md and manifest.md section 2.6): what Astra's AI may do in
+# Lethal Company and what it is told. The schemas in astra/ are facts only. Astra grants none of it until
+# the player switches it on for the game.
+[integration.link]
+context = "astra/context.json"
+shares_other_players = false
+# Starts with a name/description frontmatter: without it Astra reads no Link table at all.
+skill = "astra/SKILL.md"
+# No talk: the person speaks to her through Astra's own chat, voice key or wake word (link-v1.md §5
+# "Voice key": a turn a talk opened is the game's, not the person's).
+
+[[integration.link.tools]]
+name = "move"
+description = "Follow the player, wait where you stand, or walk up to the player"
+params = "astra/tools/move.json"
+result = "astra/tools/move.result.json"
+danger = "low"
+companion = true
+
+[[integration.link.tools]]
+name = "guide"
+description = "Lead the player out of the facility, to its main entrance or a fire exit, or back to the ship, walking ahead and waiting for them"
+params = "astra/tools/guide.json"
+result = "astra/tools/guide.result.json"
+danger = "low"
+companion = true
+
+[[integration.link.tools]]
+name = "get_status"
+description = "The moon, weather, clock, real minutes until the ship leaves, the crew's credits, the player's health and load, the Company's rate"
+params = "astra/tools/get_status.json"
+result = "astra/tools/get_status.result.json"
+danger = "low"
+
+[[integration.link.tools]]
+name = "scrap_report"
+description = "The scrap lying free that is not in the ship yet, near the player or on the whole moon: how much, its value, and the nearest piece"
+params = "astra/tools/scrap_report.json"
+result = "astra/tools/scrap_report.result.json"
+danger = "low"
+
+[[integration.link.tools]]
+name = "threats_nearby"
+description = "Dangerous creatures within 30 m of the player: how many, the nearest one's kind, distance and direction"
+params = "astra/tools/threats_nearby.json"
+result = "astra/tools/threats_nearby.result.json"
+danger = "low"
+
+[[integration.link.tools]]
+name = "quota_plan"
+description = "What to sell at the Company to meet the quota with the least wasted: how many pieces of the ship's scrap, their value and what they pay today"
+params = "astra/tools/quota_plan.json"
+result = "astra/tools/quota_plan.result.json"
+danger = "low"
+
+# The ship's buttons and the facility's terminal codes (link-v1.md §5 "Actions in the game"): they change
+# your game, so danger = "game": only when you ask, only in a game you host alone, never behind a card.
+# stop_work is the stops tool every GI with game tools declares.
+
+[[integration.link.tools]]
+name = "ship_door"
+description = "Open or close the ship's hangar door with its own buttons (on the ground only)"
+params = "astra/tools/ship_door.json"
+result = "astra/tools/ship_door.result.json"
+danger = "game"
+
+[[integration.link.tools]]
+name = "teleport_me"
+description = "Press the ship's teleporter button: it beams the player back into the ship"
+params = "astra/tools/teleport_me.json"
+result = "astra/tools/teleport_me.result.json"
+danger = "game"
+
+[[integration.link.tools]]
+name = "facility"
+description = "Open or close the facility's secure doors, or switch off its turrets, mines or spike traps for a few seconds, as the ship's terminal codes do"
+params = "astra/tools/facility.json"
+result = "astra/tools/facility.result.json"
+danger = "game"
+
+[[integration.link.tools]]
+name = "buy"
+description = "Order equipment from the ship terminal's store, paid from the crew's credits; the dropship brings it"
+params = "astra/tools/buy.json"
+result = "astra/tools/buy.result.json"
+danger = "game"
+
+[[integration.link.tools]]
+name = "carry_to_ship"
+description = "Carry scrap into the ship, where it counts: what the player holds, the nearest piece, or every piece near them"
+params = "astra/tools/carry_to_ship.json"
+result = "astra/tools/carry_to_ship.result.json"
+danger = "game"
+companion = true
+
+[[integration.link.tools]]
+name = "sell"
+description = "At the Company, put the ship's scrap on its counter to sell it: the pieces quota_plan chooses, or all of it"
+params = "astra/tools/sell.json"
+result = "astra/tools/sell.result.json"
+danger = "game"
+companion = true
+
+[[integration.link.tools]]
+name = "bring"
+description = "Bring the player a piece of the crew's equipment from the ship (a flashlight, a shovel...): set down at their feet"
+params = "astra/tools/bring.json"
+result = "astra/tools/bring.result.json"
+danger = "game"
+companion = true
+
+[[integration.link.tools]]
+name = "stop_work"
+description = "Stop whatever you are doing for the player and come back"
+params = "astra/tools/stop_work.json"
+result = "astra/tools/stop_work.result.json"
+danger = "low"
+stops = true
+companion = true
+
+# Her job ended by itself (done, too far, failed, stopped): Astra speaks of it in a turn of its own (link-v1
+# §5 "work_ended"), so it is never `speaks`.
+[[integration.link.events]]
+name = "work_ended"
+data = "astra/events/work_ended.json"
+
+[[integration.link.events]]
+name = "session_started"
+data = "astra/events/session_started.json"
+
+[[integration.link.events]]
+name = "session_ended"
+data = "astra/events/session_ended.json"
+
+[[integration.link.events]]
+name = "player_hurt"
+data = "astra/events/player_hurt.json"
+
+[[integration.link.events]]
+name = "player_died"
+data = "astra/events/player_died.json"
+speaks = true
+
+[[integration.link.events]]
+name = "player_revived"
+data = "astra/events/player_revived.json"
+
+[[integration.link.events]]
+name = "goal_reached"
+data = "astra/events/goal_reached.json"
+speaks = true
+
+# Her game pack (AstraPlugins spec/games/manifest.md §2.7): animpack.toml alone, our own text. Every
+# row plays one of the engine's compiled-in game moves (builtin:nayu-anims/...), so the release carries
+# no clip (animpack/LICENSES.md). The [[files]] row below hands it to the companion.
+[[integration.content]]
+path = "packs/astra.lethal-company-actions.astrapack"
+kind = "animations"
+title = "Lethal Company: carrying scrap"
+credit = "mihailinl"
+licence = "MIT"
 
 [target]                           # which game
 steam_appid = 1966720
@@ -27,6 +201,12 @@ to = "${profile}/BepInEx/core/"
 [[files]]
 from = "BepInEx/plugins/**"        # the foundation (Astra/) AND this integration (AstraLethal/)
 to = "${profile}/BepInEx/plugins/"
+
+# Into the companion's inbox (<companion user root>/inbox/packs/astra.lethal-company/): she imports her
+# game pack from there and deletes the file; uninstalling the integration takes the pack away again.
+[[files]]
+from = "packs/**"
+to = "${astra_pack_inbox}/"
 
 # Beside the game's exe — the only files that touch the game folder. Each one is on the consent
 # sheet, pinned by its digest, backed up if it replaces a game file and restored on uninstall.

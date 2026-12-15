@@ -14,8 +14,8 @@ namespace AstraLethal
         /// <summary>A standing employee's controller is 2.5 units tall; a crouch lerps it to 1.5.</summary>
         const float StandingHeight = 2.5f;
 
-        static readonly GameType GameNetworkManagerType = GameType.Find("GameNetworkManager");
-        static readonly GameType PlayerControllerBType = GameType.Find("PlayerControllerB");
+        static readonly GameType GameNetworkManagerType = Lethal.GameNetworkManager;
+        static readonly GameType PlayerControllerBType = Lethal.PlayerControllerB;
 
         static readonly Member<object> LocalPlayerController =
             GameNetworkManagerType.Member<object>("localPlayerController");
@@ -23,6 +23,16 @@ namespace AstraLethal
         static readonly Member<bool> IsPlayerControlled = PlayerControllerBType.Member<bool>("isPlayerControlled");
         static readonly Member<CharacterController> ThisController =
             PlayerControllerBType.Member<CharacterController>("thisController");
+        static readonly Member<Light> NightVision = PlayerControllerBType.Member<Light>("nightVision");
+
+        /// <summary>The player's night vision: a dim light the game keeps on its own player inside the
+        /// building, so the walls are faintly seen (SetNightVisionEnabled). Not a lamp of the world: it lit
+        /// her brighter than the walls it is meant for.</summary>
+        public static bool IsNightVision(Light light)
+        {
+            var p = Local;
+            return p != null && light != null && ReferenceEquals(light, NightVision.Get(p));
+        }
 
         /// <summary>Raw facts <see cref="AstraLethal.Plugin"/> reads every frame.</summary>
         public static readonly Member<bool> IsInsideFactory = PlayerControllerBType.Member<bool>("isInsideFactory");
@@ -30,6 +40,13 @@ namespace AstraLethal
         public static readonly Member<bool> IsCrouching = PlayerControllerBType.Member<bool>("isCrouching");
         public static readonly Member<bool> IsClimbingLadder = PlayerControllerBType.Member<bool>("isClimbingLadder");
         public static readonly Member<bool> IsUnderwater = PlayerControllerBType.Member<bool>("isUnderwater");
+
+        /// <summary>What Astra Link reads about you.</summary>
+        static readonly Member<int> HealthPoints = PlayerControllerBType.Member<int>("health");
+        static readonly Member<float> CarryWeight = PlayerControllerBType.Member<float>("carryWeight");
+        static readonly Member<object> CurrentlyHeldObjectServer = PlayerControllerBType.Member<object>("currentlyHeldObjectServer");
+        static readonly Member<bool> InTerminalMenu = PlayerControllerBType.Member<bool>("inTerminalMenu");
+        static readonly Member<bool> QuickMenuOpen = PlayerControllerBType.Member<bool>("isTypingChat");
 
         /// <summary>YOUR employee (never another player's), or null in the menu, before spawning and
         /// while you are dead.</summary>
@@ -41,6 +58,30 @@ namespace AstraLethal
                 return mgr != null ? LocalPlayerController.Get(mgr) : null;
             }
         }
+
+        public static bool Dead => Local is object p && IsPlayerDead.Get(p);
+
+        /// <summary>Inside the facility (the building under the moon), not outside or in the ship.</summary>
+        public static bool Inside => Local is object p && IsInsideFactory.Get(p);
+
+        /// <summary>In the ship's room.</summary>
+        public static bool InShip => Local is object p && IsInHangarShipRoom.Get(p);
+
+        /// <summary>Your health, 0..100 (an employee has 100).</summary>
+        public static int Health => Local is object p ? Mathf.Clamp(HealthPoints.Get(p), 0, 100) : 0;
+
+        /// <summary>What you carry, in the pounds the game shows (its weight 1 = 0 lb; 105 lb a unit
+        /// above).</summary>
+        public static int CarriedPounds => Local is object p ? Mathf.Max(0, Mathf.RoundToInt((CarryWeight.Get(p, 1f) - 1f) * 105f)) : 0;
+
+        /// <summary>The item in your hands now (a <c>GrabbableObject</c>), or null.</summary>
+        public static object Held => Local is object p ? CurrentlyHeldObjectServer.Get(p) : null;
+
+        /// <summary>At the terminal or typing in the chat: not now a moment to talk over.</summary>
+        public static bool Busy => Local is object p && (InTerminalMenu.Get(p) || QuickMenuOpen.Get(p));
+
+        /// <summary>Where you stand and which way you face (null without an employee).</summary>
+        public static Transform Body => Local as Component is Component c && c != null ? c.transform : null;
 
         public static PlayerInfo? Locate()
         {

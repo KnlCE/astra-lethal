@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "phase",
+    "quota_left",
+    "days_left",
+    "ship_scrap",
+    "place",
+    "danger_near",
+    "job"
+  ],
+  "properties": {
+    "phase": {
+      "type": "string",
+      "enum": [
+        "out",
+        "orbit",
+        "landing",
+        "landed",
+        "company",
+        "leaving"
+      ],
+      "description": "Where the ship is: out (main menu), orbit, landing, landed on a moon, landed at the Company, leaving"
+    },
+    "hours_left": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 24,
+      "description": "The moon's hours until the ship leaves on its own at midnight, in half hours (absent with no moon clock)"
+    },
+    "quota_left": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Credits still to sell for this quota (0: met)"
+    },
+    "days_left": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Days until the quota's deadline"
+    },
+    "ship_scrap": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The value of the scrap in the ship now"
+    },
+    "place": {
+      "type": "string",
+      "enum": [
+        "orbit",
+        "ship",
+        "outside",
+        "facility"
+      ],
+      "description": "Where the player is"
+    },
+    "danger_near": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Dangerous creatures within 30 m of the player, on their side of the facility's doors"
+    },
+    "job": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "carrying",
+        "selling",
+        "bringing",
+        "guiding"
+      ],
+      "description": "What you are doing for the player"
+    }
+  }
+}

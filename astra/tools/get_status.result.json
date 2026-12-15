@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "moon",
+    "weather",
+    "health",
+    "carried_lb",
+    "buying_rate_pct"
+  ],
+  "properties": {
+    "moon": {
+      "type": "string",
+      "enum": [
+        "experimentation",
+        "assurance",
+        "vow",
+        "gordion",
+        "march",
+        "adamance",
+        "rend",
+        "dine",
+        "offense",
+        "titan",
+        "artifice",
+        "embrion",
+        "liquidation",
+        "other",
+        "unknown"
+      ]
+    },
+    "weather": {
+      "type": "string",
+      "enum": [
+        "clear",
+        "dust",
+        "rain",
+        "storm",
+        "fog",
+        "flood",
+        "eclipse",
+        "other",
+        "unknown"
+      ]
+    },
+    "clock_hour": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 24,
+      "description": "The moon's clock, hours since midnight (absent with no moon clock)"
+    },
+    "real_minutes_left": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Real minutes until the ship leaves on its own (absent with no moon clock)"
+    },
+    "credits": {
+      "type": "integer",
+      "description": "The crew's credits on the terminal"
+    },
+    "health": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "The player's health (100 is full)"
+    },
+    "carried_lb": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "What the player carries, pounds"
+    },
+    "buying_rate_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "description": "What the Company pays today, percent of the scrap's value"
+    }
+  }
+}
