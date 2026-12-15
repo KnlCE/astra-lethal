@@ -3,7 +3,7 @@
 # Run it after every game update: a renamed member does not crash the plugin, it quietly reads as its
 # default (the plugin also names every miss once in BepInEx/LogOutput.log).
 #
-# Last run: 2026-12-15, Steam build 22825947: 138/138 PASS.
+# Last run: Steam build 22825947: 138/138 PASS.
 #
 # Not covered by the tool (it checks fields, properties and parameterless methods only), so check
 # them by hand after an update (ILSpy):
