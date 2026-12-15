@@ -208,10 +208,26 @@ namespace AstraLethal
         static Component pendingButton;
         static float pendingUntil;
 
-        /// <summary>Every frame: a teleport waiting for the monitor presses once it shows you.</summary>
-        public static void Step()
+        /// <summary>A teleport press still waiting for the monitor is not made (<paramref name="why"/> for the
+        /// log).</summary>
+        public static void CancelTeleport(string why)
         {
             if (pendingButton == null) return;
+            pendingButton = null;
+            PluginLog.Info($"the teleport was not pressed: {why}");
+        }
+
+        /// <summary>Every frame: a teleport waiting for the monitor presses once it shows you, while she may
+        /// still act (<paramref name="acts"/>, alone, landed).</summary>
+        public static void Step(bool acts)
+        {
+            if (pendingButton == null) return;
+            var p = LethalWorld.Now;
+            if (!acts || !LethalWorld.Alone || (p != LethalWorld.Phase.Landed && p != LethalWorld.Phase.Landing))
+            {
+                CancelTeleport(!acts ? "she may no longer act" : !LethalWorld.Alone ? "you no longer play alone" : "the ship is not landed");
+                return;
+            }
             if (Time.unscaledTime > pendingUntil)
             {
                 PluginLog.Warn("the teleport was not pressed: the ship's monitor did not turn to you in time");

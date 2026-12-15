@@ -91,6 +91,11 @@ namespace AstraLethal
             link.Ended += why =>
             {
                 orders.Reset();
+                // Nothing watches her work once the session is over (the link's pump stops at its end): it
+                // ends with it, and so does a teleport press still waiting for the ship's monitor.
+                guide.Abort("stopped", tell: false);
+                carry.Abort("stopped", tell: false);
+                Ship.CancelTeleport("the session ended");
                 log.LogInfo($"Astra Link for Lethal Company ended ({why})");
             };
         }
@@ -186,11 +191,11 @@ namespace AstraLethal
                 default: return LinkResult.Refuse(LinkRefusal.BadArgs);
             }
             if (!orders.HerPlaced) return LinkResult.Refuse(LinkRefusal.Busy);
-            carry.Abort("stopped", tell: false);
             guide.Abort("stopped", tell: false);
             switch (guide.Start(w, orders.HerPosition, out float metres, out bool throughDoor))
             {
                 case Guide.Refusal.None:
+                    carry.Abort("stopped", tell: false);
                     orders.Follow();
                     return LinkResult.Done(new LinkData().Set("to", to).Set("distance_m", Mathf.Round(metres)).Set("through_door", throughDoor));
                 case Guide.Refusal.Busy: return LinkResult.Refuse(LinkRefusal.Busy);
@@ -214,6 +219,7 @@ namespace AstraLethal
                 carry.Abort("stopped", tell: why != "asked");
                 log.LogInfo($"Astra Link for Lethal Company: her work stopped ({why})");
             }
+            Ship.CancelTeleport($"her work stopped ({why})");
             return LinkResult.Done(new LinkData().Set("stopped", true).Set("was", was));
         }
 
@@ -229,10 +235,12 @@ namespace AstraLethal
                 case "all_near": w = Carry.What.AllNear; break;
                 default: return LinkResult.Refuse(LinkRefusal.BadArgs);
             }
-            orders.Follow();
+            // Not drawn (hidden with the key): she starts nowhere; nothing changes for a refused call.
+            if (!orders.HerPlaced) return LinkResult.Refuse(LinkRefusal.Busy);
             switch (carry.Start(w, orders.HerPosition, out int count, out int value))
             {
                 case Carry.Refusal.None:
+                    orders.Follow();
                     guide.Abort("stopped", tell: false);
                     PluginLog.Info($"Astra Link for Lethal Company: carrying {count} piece(s) worth {value} to the ship ({what})");
                     return LinkResult.Done(new LinkData().Set("count", count).Set("value", value));
@@ -261,10 +269,11 @@ namespace AstraLethal
                     break;
                 default: return LinkResult.Refuse(LinkRefusal.BadArgs);
             }
-            orders.Follow();
+            if (!orders.HerPlaced) return LinkResult.Refuse(LinkRefusal.Busy);
             switch (carry.Sell(pieces, orders.HerPosition, out int count, out int value))
             {
                 case Carry.Refusal.None:
+                    orders.Follow();
                     guide.Abort("stopped", tell: false);
                     PluginLog.Info($"Astra Link for Lethal Company: selling {count} piece(s) worth {value} ({what})");
                     return LinkResult.Done(new LinkData().Set("count", count).Set("value", value)
@@ -291,10 +300,11 @@ namespace AstraLethal
             // None of it in the ship: the crew has none, or someone carries it.
             if (item == null) return LinkResult.Refuse(LinkRefusal.NoTool);
             var you = LethalPlayer.Body;
-            orders.Follow();
+            if (!orders.HerPlaced) return LinkResult.Refuse(LinkRefusal.Busy);
             switch (carry.Bring(item, orders.HerPosition))
             {
                 case Carry.Refusal.None:
+                    orders.Follow();
                     guide.Abort("stopped", tell: false);
                     int far = you != null ? Mathf.RoundToInt(Vector3.Distance(item.transform.position, you.position)) : 0;
                     PluginLog.Info($"Astra Link for Lethal Company: bringing '{item.name}' ({far} m)");
@@ -405,7 +415,8 @@ namespace AstraLethal
             if (want != "open" && want != "close") return LinkResult.Refuse(LinkRefusal.BadArgs);
             bool close = want == "close";
             bool was = LethalWorld.HangarClosed;
-            switch (Ship.Door(close))
+            var done = Ship.Door(close);
+            switch (done)
             {
                 case Ship.DoorResult.Done:
                 case Ship.DoorResult.Already:
@@ -417,9 +428,11 @@ namespace AstraLethal
                     // The button would not press: the door overheated, or the game holds its buttons.
                     return LinkResult.Refuse(LinkRefusal.Busy);
             }
+            // Pressed: the game sets the door's state a little later, so what was asked is what it is now.
+            bool closed = done == Ship.DoorResult.Done ? close : LethalWorld.HangarClosed;
             return LinkResult.Done(new LinkData()
-                .Set("door", LethalWorld.HangarClosed ? "closed" : "open")
-                .Set("changed", LethalWorld.HangarClosed != was)
+                .Set("door", closed ? "closed" : "open")
+                .Set("changed", closed != was)
                 .Set("power_pct", Mathf.Clamp(Mathf.RoundToInt(Ship.DoorPowerNow * 100f), 0, 100)));
         }
 
@@ -490,7 +503,7 @@ namespace AstraLethal
             bool game = LethalWorld.InGame;
             bool dead = game && LethalPlayer.Dead;
             link.Alone(game && LethalWorld.Alone);
-            Ship.Step();
+            Ship.Step(link.Live && link.Acts);
             carry.Watch(link.Live && link.Acts);
             guide.Watch(link.Live);
             // Once per moon, a while after landing (the facility's mesh is baked by then): where the mesh is.

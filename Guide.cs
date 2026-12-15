@@ -196,7 +196,8 @@ namespace AstraLethal
             if (!active) return false;
             drawnAt = Time.time;
             var her = f.Her;
-            if (!her.Placed || f.Player == null) return true;
+            // Not drawn (hidden with the key): her default step puts her somewhere first.
+            if (!her.Placed || f.Player == null) return false;
             herAt = her.Position;
             var you = f.Player.Value.Feet;
             bool inside = LethalPlayer.Inside;
@@ -312,7 +313,8 @@ namespace AstraLethal
         /// (not waiting by her door or through it), or far off on her side.</summary>
         bool Away(Vector3 you, bool inside)
         {
-            if (leg == Leg.Beyond) return false;
+            // Waiting beyond the facility's door for you, and you went back away from it.
+            if (leg == Leg.Beyond) return inside != herInside && Vector3.Distance(you, door.Door) > RejoinOver;
             if (inside != herInside) return leg != Leg.AtDoor;
             return Vector3.Distance(you, herAt) > RejoinOver;
         }

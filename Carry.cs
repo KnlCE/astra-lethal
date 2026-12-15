@@ -120,7 +120,9 @@ namespace AstraLethal
             astra.UseBones(Bone, Left);
         }
 
-        public bool Active => piece != null;
+        /// <summary>A job is on (a piece is hers to carry). Its piece may be gone from the game (a gift box
+        /// opened, the round over): the next frame ends the job (<see cref="Watch"/>).</summary>
+        public bool Active => !ReferenceEquals(piece, null);
 
         /// <summary>Where the pieces of the job go.</summary>
         public To Going => to;
@@ -289,9 +291,15 @@ namespace AstraLethal
         public bool Step(FrameContext f)
         {
             if (!Active) return false;
+            if (piece == null)
+            {
+                Abort("failed");
+                return false;
+            }
             drawnAt = Time.time;
             var her = f.Her;
-            if (!her.Placed) return true;
+            // Not drawn (hidden with the key): her default step puts her somewhere first.
+            if (!her.Placed) return false;
             herAt = her.Position;
             // You picked it up yourself, or it is where she would take it already: on to the next one.
             if (!holding && Gone(piece))
@@ -855,7 +863,7 @@ namespace AstraLethal
         public void Watch(bool acts)
         {
             if (!Active) return;
-            if (piece == null) { End("failed"); return; }
+            if (piece == null) { Abort("failed"); return; }
             if (LethalWorld.Now != LethalWorld.Phase.Landed)
             {
                 // The ship leaves: what is in its room stays, the rest is lost (yours too). Taken out of
