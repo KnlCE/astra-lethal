@@ -37,9 +37,9 @@ env:
 
   # The Astra SDK (a compile-only reference) comes from the foundation's release until it is on
   # nuget.org: the exact package packages.lock.json pins by content hash, digest-checked here too.
-  ASTRA_SDK_VERSION: "0.11.0"
-  ASTRA_SDK_URL: "https://github.com/mihailinl/astra-bepinex/releases/download/v0.11.0/Astra.Unity.Sdk.0.11.0.nupkg"
-  ASTRA_SDK_SHA256: "6be3e2f75aa600ed1067f106fdf2ef130deb2c23d7de432274835b2333623100"
+  ASTRA_SDK_VERSION: "0.11.2"
+  ASTRA_SDK_URL: "https://github.com/mihailinl/astra-bepinex/releases/download/v0.11.2/Astra.Unity.Sdk.0.11.2.nupkg"
+  ASTRA_SDK_SHA256: "140ad7e1e8f22374bffdca2c229e5332ea7b39ffbab95f3aa97b0f5fc6a3e271"
 
   BEPINEX_VERSION: "5.4.23.5"
   BEPINEX_ZIP_URL: "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.5/BepInEx_win_x64_5.4.23.5.zip"
@@ -48,8 +48,8 @@ env:
   # The foundation's Mono DLLs come from its runner release ("Astra for any Unity game"), whose zip
   # root holds BepInEx/plugins/Astra/ — exactly the layout tools/make-astra-gi.sh reads. Bump both
   # lines (and ASTRA_SDK_* above) together when this integration moves to a newer foundation.
-  FOUNDATION_ASSET_URL: "https://github.com/mihailinl/astra-bepinex/releases/download/v0.11.0/astra-gi.zip"
-  FOUNDATION_ASSET_SHA256: "0c2a6c85dab28cfb4425e6a31d5d01436ee0993b3910b360d4f56058799b004c"
+  FOUNDATION_ASSET_URL: "https://github.com/mihailinl/astra-bepinex/releases/download/v0.11.2/astra-gi.zip"
+  FOUNDATION_ASSET_SHA256: "cf1fc18330e38236e3a225fdca0911a6bb8e098f5ea7717d7d6dd0c2815ead2f"
 
   # The catalogue's own check of a release (astra-game-launcher's gi-probe, Linux x64): a zip it
   # refuses is refused for good once tagged, so it runs before anything is published. Bump the
@@ -171,6 +171,40 @@ jobs:
             echo "publish=${{ github.ref_type == 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run == true) }}"
             echo "prerelease=${{ contains(github.ref_name, '-') || (github.event_name == 'workflow_dispatch' && inputs.prerelease == true) || env.PUBLISH_AS_PRERELEASE == 'true' }}"
           } >> "$GITHUB_OUTPUT"
+
+      # Before attesting or publishing, too: the release against what Astra 0.2.7 installs (launcher
+      # 0.3.1), as the catalogue runs it. A release that needs a newer Astra (needs-newer-astra) is let
+      # through only as a pre-release, which 0.2.7 never installs; any other finding stops it.
+      - name: Check astra-gi.zip against Astra 0.2.7 (gi-probe compat)
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          PRERELEASE: ${{ steps.mode.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          version="$(python3 -c "import tomllib; print(tomllib.load(open('astra-gi.toml', 'rb'))['integration']['version'])")"
+          id="$(python3 -c "import tomllib; print(tomllib.load(open('astra-gi.toml', 'rb'))['integration']['id'])")"
+          tag="v$version"
+          if [ "$REF_TYPE" = "tag" ]; then tag="$REF_NAME"; fi
+          pre=()
+          if [ "$PRERELEASE" = "true" ]; then pre=(--prerelease); fi
+          sha="$(sha256sum astra-gi.zip | cut -d' ' -f1)"
+          ./gi-probe compat --zip astra-gi.zip --source "$id" --tag "$tag" --asset astra-gi.zip --sha256 "$sha" "${pre[@]}" > gi-probe-compat.json || true
+          python3 - <<'EOF'
+          import json, os, sys
+          try:
+              r = json.load(open("gi-probe-compat.json"))
+          except ValueError:
+              sys.exit("gi-probe compat printed no report: " + open("gi-probe-compat.json").read()[:400])
+          pre = os.environ["PRERELEASE"] == "true"
+          bad = [f for f in r["findings"] if not (pre and f["code"] == "needs-newer-astra")]
+          for f in r["findings"]:
+              print(f"::{'error' if f in bad else 'notice'}::gi-probe compat {f['code']}: {f['detail']}")
+          for n in r.get("notices") or []:
+              print(f"::notice::gi-probe compat: {n}")
+          ok = (r["verdict"] == "pass" and not r["findings"]) or (r["findings"] and not bad)
+          sys.exit(0 if ok else f"gi-probe compat: verdict {r['verdict']}, {len(bad)} finding(s) that stop the release")
+          EOF
 
       - name: Upload astra-gi.zip as a workflow artifact (not publishing)
         if: steps.mode.outputs.publish != 'true'
