@@ -4,7 +4,7 @@ id = "astra.lethal-company"
 kind = "game-integration"
 version = "0.3.1"
 name = "Astra for Lethal Company"
-requires = [{ id = "astra.unity-foundation", range = ">=0.3, <1" }]
+requires = [{ id = "astra.unity-foundation", range = ">=0.11.3, <1" }]
 
 [target]
 game = { steam_appid = 1966720, product = "Lethal Company" }

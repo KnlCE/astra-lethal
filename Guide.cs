@@ -226,7 +226,7 @@ namespace AstraLethal
             switch (leg)
             {
                 case Leg.ToDoor:
-                    if (Ahead(f, door.Door, you))
+                    if (Ahead(f, door.Door, you, inside))
                     {
                         leg = Leg.AtDoor;
                         PluginLog.Info("guide: she is by the facility's door and waits for you there");
@@ -251,7 +251,7 @@ namespace AstraLethal
                     break;
                 default:
                     if (reached) Face(f, you);
-                    else if (Ahead(f, goal, you))
+                    else if (Ahead(f, goal, you, inside))
                     {
                         reached = true;
                         PluginLog.Info($"guide: she is there ({Word(where)}) and waits for you, {Vector3.Distance(you, herAt):0} m from her");
@@ -321,6 +321,8 @@ namespace AstraLethal
 
         void ChaseStart(string what, float gap)
         {
+            // One chase at a time: the one on ends as this one begins, with its line.
+            if (chase != null) ChaseEnd($"as it became: {what}", gap);
             chase = what;
             chaseAt = chaseBestAt = Time.time;
             chaseFrom = chaseBest = chaseGap = gap;
@@ -436,14 +438,15 @@ namespace AstraLethal
         }
 
         /// <summary>One frame ahead of you toward <paramref name="to"/>, at the pace <see cref="Lead"/>
-        /// sets, or waiting turned to you; true when she is there.</summary>
-        bool Ahead(FrameContext f, Vector3 to, Vector3 you)
+        /// sets, or waiting turned to you; true when she is there. <paramref name="inside"/>: your side of
+        /// the facility's doors, the side she comes up on in her puff.</summary>
+        bool Ahead(FrameContext f, Vector3 to, Vector3 you, bool inside)
         {
             float gap = Vector3.Distance(you, herAt);
             bool ahead = YouAhead(you, to, gap);
             if (ahead && ChaseStale(gap))
             {
-                Rejoin(f, you, herInside, $"{gap:0} m from her, ahead of her on the way, no nearer for {ChaseFor:0} s");
+                Rejoin(f, you, inside, $"{gap:0} m from her, ahead of her on the way, no nearer for {ChaseFor:0} s");
                 return false;
             }
             bool wasWaiting = lead.Waiting;
